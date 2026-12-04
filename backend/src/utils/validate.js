@@ -9,12 +9,28 @@ export const fail = (message, details) => {
   throw new AppError(message, 400, details);
 };
 
-export const requireString = (value, field, { min = 1, max = 5000 } = {}) => {
+// Any character that can open or close a tag / attribute. A listing
+// title or description has no legitimate use for them, and these fields
+// are later rendered in email HTML, where React's escaping does not apply.
+const MARKUP_RE = /[<>]/;
+// Control characters (except tab/newline/carriage return) have no place
+// in a name or address and can be used to smuggle past naive filters.
+const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
+
+export const requireString = (
+  value,
+  field,
+  { min = 1, max = 5000, allowMarkup = false } = {},
+) => {
   if (value === undefined || value === null) fail(`${field} is required`);
   if (typeof value !== "string") fail(`${field} must be text`);
   const trimmed = value.trim();
   if (trimmed.length < min) fail(`${field} is required`);
   if (trimmed.length > max) fail(`${field} must be at most ${max} characters`);
+  if (CONTROL_RE.test(trimmed)) fail(`${field} contains invalid characters`);
+  if (!allowMarkup && MARKUP_RE.test(trimmed)) {
+    fail(`${field} must not contain < or >`);
+  }
   return trimmed;
 };
 

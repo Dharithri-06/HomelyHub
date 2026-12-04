@@ -95,28 +95,58 @@ export const HOLD_MINUTES = 15;
 // the caller can re-sync their embedded currentBookings.
 export const releaseExpiredHolds = async () => {
   const cutoff = new Date(Date.now() - HOLD_MINUTES * 60 * 1000);
+
+  // Two ways a hold can be dead, both must be released:
+  //   1. the guest never paid (payment still pending) - the common case;
+  //   2. payment already failed but the booking was left "pending".
+  //      The calendar counts pending bookings, so such a row blocks its
+  //      dates forever while case 1 alone would never select it.
   const stale = await Booking.find({
     status: "pending",
-    "payment.status": "pending",
-    createdAt: { $lt: cutoff },
+    $or: [
+      { "payment.status": "pending", createdAt: { $lt: cutoff } },
+      { "payment.status": "failed" },
+    ],
   })
     .select("_id property")
     .lean();
 
   if (stale.length === 0) return [];
 
-  await Booking.updateMany(
-    { _id: { $in: stale.map((booking) => booking._id) } },
+  // Compare-and-set, not a blind write. The update re-asserts the state
+  // that was READ (still pending, still unpaid, still older than the
+  // cutoff). Between the read and this write a guest can finish paying,
+  // and a second instance can sweep at the same time; a filter keyed
+  // only on _id would overwrite a confirmed, paid booking with
+  // "expired" - destroying a paying guest's reservation.
+  const result = await Booking.updateMany(
     {
-      $set: {
-        status: "expired",
-        "payment.status": "failed",
-        "payment.failureReason": "Payment not completed in time",
-      },
+      _id: { $in: stale.map((booking) => booking._id) },
+      status: "pending",
+      $or: [
+        { "payment.status": "pending", createdAt: { $lt: cutoff } },
+        { "payment.status": "failed" },
+      ],
+    },
+    {
+      $set: { status: "expired" },
     },
   );
 
-  const propertyIds = [...new Set(stale.map((booking) => String(booking.property)))];
+  // A different instance may have won the race for some documents.
+  // Only re-sync properties that THIS call actually changed, so the
+  // denormalised calendar is rebuilt from the database rather than
+  // from a possibly stale in-memory list.
+  if (result.modifiedCount === 0) return [];
+
+  const changed = await Booking.find({
+    _id: { $in: stale.map((booking) => booking._id) },
+    status: "expired",
+  })
+    .select("_id property")
+    .lean();
+
+  const propertyIds = [...new Set(changed.map((booking) => String(booking.property)))];
   for (const propertyId of propertyIds) {
     await syncPropertyAvailability(propertyId);
   }

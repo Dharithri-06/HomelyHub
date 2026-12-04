@@ -245,9 +245,15 @@ export const verifyPayment = asyncHandler(async (req, res) => {
       signature: req.body.razorpaySignature || req.body.signature,
     });
     if (!ok) {
+      // A failed signature means this checkout cannot succeed. Expire the
+      // hold as well: leaving status "pending" keeps the dates blocked
+      // (the calendar counts pending bookings) while the sweep looks only
+      // for payment.status "pending", so nobody would ever release them.
       booking.payment.status = "failed";
       booking.payment.failureReason = "Signature verification failed";
+      booking.status = "expired";
       await booking.save();
+      await syncPropertyAvailability(booking.property);
       throw new AppError("Payment verification failed", 400);
     }
     paymentId = req.body.razorpayPaymentId || req.body.paymentId;

@@ -17,6 +17,49 @@ import { AppError } from "./AppError.js";
 
 const frontendUrl = config.originAccessUrl || "http://localhost:5173";
 
+// Mailgen interpolates strings into HTML without escaping them. The API
+// now rejects markup in listing fields, but data written before that
+// rule (or by any future path that skips it) still reaches this
+// renderer, and React escaping does NOT apply inside an email client.
+// Escape at the boundary: the LAST line of defence is the one that
+// actually produces the HTML.
+export const escapeHtml = (value) =>
+  String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+// Escape every interpolated value, leaving Mailgen's own markup intact.
+const safeMailContent = (content) => {
+  const body = { ...content.body };
+  if (body.name !== undefined) body.name = escapeHtml(body.name);
+  if (body.intro !== undefined) body.intro = escapeHtml(body.intro);
+  if (body.outro !== undefined) body.outro = escapeHtml(body.outro);
+  if (body.table?.data) {
+    body.table = {
+      ...body.table,
+      data: body.table.data.map((row) => ({
+        label: escapeHtml(row.label),
+        value: escapeHtml(row.value),
+      })),
+    };
+  }
+  if (body.dictionary) {
+    body.dictionary = Object.fromEntries(
+      Object.entries(body.dictionary).map(([key, value]) => [key, escapeHtml(value)]),
+    );
+  }
+  if (body.action?.instructions !== undefined) {
+    body.action = {
+      ...body.action,
+      instructions: escapeHtml(body.action.instructions),
+    };
+  }
+  return { ...content, body };
+};
+
 const mailGenerator = new Mailgen({
   theme: "default",
   product: {
@@ -44,8 +87,9 @@ let transport = null;
 
 // options = { email, subject, mailGenContent }
 export const sendMail = async (options) => {
-  const emailBody = mailGenerator.generate(options.mailGenContent);
-  const emailText = mailGenerator.generatePlaintext(options.mailGenContent);
+  const safeContent = safeMailContent(options.mailGenContent);
+  const emailBody = mailGenerator.generate(safeContent);
+  const emailText = mailGenerator.generatePlaintext(safeContent);
 
   if (!transport) transport = buildTransport();
 

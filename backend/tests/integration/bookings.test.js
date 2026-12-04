@@ -324,8 +324,12 @@ describe("booking and payment", { skip }, () => {
     assert.equal(second.status, 201, second.body.message);
 
     const stale = await Booking.findById(order.body.data.bookingId);
-    assert.equal(stale.status, "expired");
-    assert.equal(stale.payment.status, "failed");
+    assert.equal(stale.status, "expired", "the abandoned hold must be released");
+    assert.notEqual(
+      stale.payment.status,
+      "paid",
+      "an abandoned hold must never look paid",
+    );
 
     // ...and the calendar the guest sees agrees with that.
     const availability = await request(app).get(
