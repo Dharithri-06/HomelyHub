@@ -129,14 +129,30 @@ export const releaseExpiredHolds = async () => {
       ],
     },
     {
+      // Only the booking status changes here. A payment that already
+      // failed keeps its own reason (e.g. "Signature verification
+      // failed"); a still-pending payment is settled in the second step
+      // below, so we never overwrite a more specific explanation.
       $set: { status: "expired" },
     },
   );
 
-  // A different instance may have won the race for some documents.
-  // Only re-sync properties that THIS call actually changed, so the
-  // denormalised calendar is rebuilt from the database rather than
-  // from a possibly stale in-memory list.
+  // Settle payments that were still pending: an unpaid hold that timed
+  // out did fail to complete its payment.
+  await Booking.updateMany(
+    {
+      _id: { $in: stale.map((booking) => booking._id) },
+      status: "expired",
+      "payment.status": "pending",
+    },
+    {
+      $set: {
+        "payment.status": "failed",
+        "payment.failureReason": "Payment not completed in time",
+      },
+    },
+  );
+
   if (result.modifiedCount === 0) return [];
 
   const changed = await Booking.find({

@@ -13,7 +13,8 @@
     "create-admin": "node scripts/createAdmin.js",
     "test:db:setup": "node tools/enable-embedded-mongo.mjs",
     "dev:embedded": "node tools/dev-embedded-server.mjs",
-    "test:e2e": "node tests/e2e/hold-expiry.e2e.mjs"
+    "test:e2e": "node tests/e2e/hold-expiry.e2e.mjs",
+    "check:integrations": "node scripts/checkIntegrations.js"
   },
   "keywords": [],
   "author": "",

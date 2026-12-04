@@ -152,6 +152,20 @@ const isMain = process.argv[1] && import.meta.url === `file://${process.argv[1]}
 if (isMain) {
   const { default: connectDB } = await import("../src/utils/db.js");
   const reset = process.argv.includes("--reset");
+
+  // Guard rail: this command writes demo listings into whatever
+  // MONGO_URI points at. On a production host that is the live
+  // database, so refuse unless the operator says so explicitly.
+  const { default: config } = await import("../src/config/env.js");
+  if (config.isProduction && !process.argv.includes("--allow-production")) {
+    logger.error(
+      "Refusing to seed demo data in production. " +
+        "This would write demo listings into the live database. " +
+        "Re-run with --allow-production only if that is genuinely intended.",
+    );
+    process.exit(1);
+  }
+
   try {
     await connectDB();
     await seedDemoData({ reset });

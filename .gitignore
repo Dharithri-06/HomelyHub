@@ -13,6 +13,12 @@ build/
 # QA harness build output
 Frontend/.qa-out/
 
+# Playwright artefacts (reports, traces, videos)
+Frontend/test-results/
+Frontend/e2e-report/
+Frontend/playwright-report/
+Frontend/.playwright/
+
 # runtime artefacts
 backend/uploads/
 backend/tests/setup/tmp-uploads/

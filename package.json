@@ -1,0 +1,41 @@
+{
+  "name": "homelyhub",
+  "version": "1.0.0-rc.1",
+  "private": true,
+  "description": "Book unique homestays. Full-stack app: Express + MongoDB API and a React frontend.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "setup": "npm run setup:backend && npm run setup:frontend",
+    "setup:backend": "npm --prefix backend ci",
+    "setup:frontend": "npm --prefix Frontend ci",
+    "setup:all": "npm run setup && npm run test:db:setup",
+    "dev": "concurrently -n api,web -c blue,green \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "npm --prefix backend run dev:embedded",
+    "dev:web": "npm --prefix Frontend run dev",
+    "dev:prod-db": "concurrently -n api,web -c blue,green \"npm --prefix backend run dev\" \"npm:dev:web\"",
+    "seed": "npm --prefix backend run seed",
+    "seed:reset": "npm --prefix backend run seed -- --reset",
+    "create-admin": "npm --prefix backend run create-admin",
+    "test": "npm run test:backend && npm run test:frontend",
+    "test:all": "npm run test && npm run test:e2e && npm run test:ui",
+    "test:backend": "npm --prefix backend test",
+    "test:frontend": "npm --prefix Frontend test",
+    "test:e2e": "npm --prefix backend run test:e2e",
+    "test:ui": "npm --prefix Frontend run test:e2e:ui",
+    "test:ui:install": "npm --prefix Frontend exec playwright install chromium",
+    "lint": "npm --prefix Frontend run lint",
+    "build": "npm --prefix Frontend run build",
+    "start": "npm --prefix backend start",
+    "test:db:setup": "npm --prefix backend run test:db:setup",
+    "verify": "npm run lint && npm run test && npm run build",
+    "clean": "node scripts/clean.mjs",
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "check:integrations": "npm --prefix backend run check:integrations"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

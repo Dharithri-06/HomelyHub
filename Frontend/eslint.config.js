@@ -8,7 +8,7 @@ export default [
   // with browser globals produced 40+ false "no-undef" errors.
   { ignores: ['dist', '.qa-out'] },
   {
-    files: ['qa/**/*.{js,mjs,jsx}', 'tests/**/*.{js,mjs}'],
+    files: ['qa/**/*.{js,mjs,jsx}', 'tests/**/*.{js,mjs}', 'e2e/**/*.{js,mjs}', 'playwright.config.js'],
     languageOptions: {
       ecmaVersion: 'latest',
       globals: { ...globals.node, ...globals.browser },

@@ -7,15 +7,40 @@ assistant. React + Vite on the front, Node/Express + MongoDB on the back.
 ```
 HomelyHub/
 ├── Frontend/     React 18 + Vite + Redux Toolkit
-└── backend/      Express API + Mongoose models + tests
+├── backend/      Express API + Mongoose models + tests
+├── docs/         setup, integration and deployment guides
+└── scripts/      release helpers (secret scan, clean)
 ```
+
+**Documentation**
+
+| Guide | What it covers |
+|---|---|
+| [docs/WINDOWS_SETUP.md](docs/WINDOWS_SETUP.md) | Windows + VS Code, from a fresh clone to a running app |
+| [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | Atlas, Groq, ImageKit, SMTP, Razorpay — variables and how to verify each |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | building, hosting, reverse proxy, pre-launch checklist |
+| [QA_DEFECT_REPORT.md](QA_DEFECT_REPORT.md) | the independent audit: what was found and fixed |
+| [QA_VERIFICATION_REPORT.md](QA_VERIFICATION_REPORT.md) | what is verified, blocked and untested |
 
 ---
 
 ## Quick start
 
-Two terminals. You need Node 20 or newer. A MongoDB server is optional for a
-first look — see [Running without MongoDB](#running-without-mongodb).
+You need Node 20 or newer. A MongoDB server is optional for a first look —
+see [Running without MongoDB](#running-without-mongodb). On Windows see
+[docs/WINDOWS_SETUP.md](docs/WINDOWS_SETUP.md).
+
+**From the repository root, two commands:**
+
+```bash
+npm run setup     # installs backend + frontend from their lockfiles
+npm run dev       # API (with embedded MongoDB) + frontend together
+```
+
+Then open <http://localhost:5173> and log in as the seeded demo host.
+
+The rest of this section shows the same thing step by step, if you prefer
+separate terminals or your own database.
 
 ### 1. Backend
 
@@ -282,12 +307,17 @@ over HTTPS in production**, or the browser will drop the cookie.
 
 ### Before you take real money
 
+Full checklist and per-service verification: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
+and [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md).
+
 - Rotate `JWT_SECRET` from the example value and never commit it.
 - Set both Razorpay keys; the simulated gateway is refused in production.
 - Set `IMAGEKIT_*` so uploads survive a redeploy (the local disk does not).
-- Set the SMTP values, or password reset silently only logs.
+- Set the SMTP values, or password reset reports that mail is unavailable.
 - Run `npm run create-admin` once against the production database.
-- Do **not** run `npm run seed` in production.
+- Run `npm run check:integrations` **on the host** and confirm every service passes.
+- Do **not** run `npm run seed` in production. It refuses unless forced with
+  `--allow-production`.
 
 ---
 

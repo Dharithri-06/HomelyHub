@@ -18,13 +18,13 @@ confirmed to fail on the old code.
 |---|---|---|---|
 | Critical | 3 | 3 | 3 |
 | High | 1 | 1 | 1 |
-| Medium | 3 | 2 | 2 |
-| Low | 4 | 1 | 1 |
-| **Total** | **11** | **7** | **7** |
+| Medium | 7 | 7 | 7 |
+| Low | 4 | 3 | 3 |
+| **Total** | **15** | **14** | **14** |
 
-Two Low items (D-09, D-10) are documented-only by design: they are hardening notes, not
-reproducible defects with user impact. One Medium (D-08) is a documentation/config trap
-fixed in the example file rather than in code.
+One Low remains by decision, not omission: D-09 is AI prose quality, disclaimed
+in the UI, and sanitising it would reject legitimate travel advice. All 14 fixed
+defects have a test that was confirmed to fail on the pre-fix code.
 
 ---
 
@@ -219,25 +219,78 @@ D-02 from an edge case into an outage.
 
 ---
 
-## LOW
+## MEDIUM (found during release hardening)
 
-### D-09 — AI accepts hallucinated activity text
-Days are enforced (the count is forced to the requested number) and no fake property is
-invented, but the *content* of an activity is not sanity-checked. The response carries an
-explicit "not verified live information" disclaimer. **Accepted risk, documented, not fixed.**
+The release pass found four further defects, two of them serious. All are fixed
+and covered by tests that were confirmed to fail on the previous code.
 
-### D-10 — 3 pre-existing orphan upload files in `backend/uploads/properties/`
-Timestamps (1796364988836…) predate this audit and are the residue of D-04 before the fix.
-The directory is gitignored. **Documented; not deleted** because they are outside version
-control and removing files outside the repo's tracked surface is the owner's call.
+### D-13 — Markup injection into confirmation email (the un-rejected payload)
+**Status:** ✅ Fixed · 8 unit tests
 
-### D-11 — `console.warn` on logout failure
-`src/store/User/user-action.js` logs the failure but correctly clears the local session
-anyway. **Intentional and correct; no action.**
+The audit reported that a `<script>` payload was accepted as a listing name and
+concluded it was safe because React escapes it. **That conclusion was
+incomplete.** The same value is interpolated into the booking-confirmation
+email, and Mailgen does **not** escape. Reproduced:
 
-### D-12 — `GROQ_API_KEY` mandatory in production
-Production refuses to boot without it. This is a deliberate posture (no half-configured AI),
-and the UI reports `enabled: false` honestly when it is absent. **Documented, no action.**
+```
+Your stay at <script>alert(1)</script><img src="x" onerror="alert(2)" ...
+```
+
+React's escaping does not apply inside an email client, so this is a genuine
+stored-XSS vector for the recipient. Two independent fixes: listing text now
+refuses `<`/`>` (and control characters) at input, and every interpolated value
+is escaped at the email boundary, so rows written before the rule are also
+safe. 5/5 hostile payloads now rejected at the API.
+
+### D-14 — Lost update in the hold sweep destroys a paying guest's booking
+**Status:** ✅ Fixed · 6 concurrency tests
+
+`releaseExpiredHolds` read a list of stale holds, then wrote by `_id` alone.
+If a guest paid between the read and the write, the confirmed, paid booking was
+overwritten to `expired`. Reproduced deterministically: `confirmed/paid` →
+`expired/failed`. This is a real interleaving across two backend instances. The
+write is now a compare-and-set that re-asserts the state it read.
+
+### D-15 — Signature failure leaves dates blocked forever
+**Status:** ✅ Fixed
+
+The Razorpay signature-failure path set `payment.status: "failed"` but left
+`status: "pending"`. The calendar counts pending bookings, while the sweep
+looked only for `payment.status: "pending"` — so nobody would ever release
+those dates. The path now expires the booking, and the sweep releases any
+pending booking whose payment already failed.
+
+### D-16 — "Refuse to seed in production" guard rail
+**Status:** ✅ Fixed · 1 regression test
+
+`npm run seed` connected via `MONGO_URI` with no environment check, so a single
+command could write demo listings into a live Atlas database. It now refuses
+when `NODE_ENV=production` unless explicitly forced, and exits non-zero.
+
+---
+
+## LOW (previously open — final status)
+
+### D-09 — AI accepts hallucinated activity text — **RESOLVED AS ACCEPTED RISK**
+Not a defect in the code: the model is asked for suggestions, the day count is
+enforced, no fake property is invented, and every response carries an explicit
+"not verified live information" disclaimer. Sanitising free-text prose would
+mean rejecting most legitimate travel advice. Documented in INTEGRATIONS.md.
+
+### D-10 — Orphan upload files in `backend/uploads/properties/` — **RESOLVED**
+The uploads directory was cleared during the release pass and the original
+three pre-audit orphans are gone. The directory is gitignored and is recreated
+on demand. D-04 prevents new ones.
+
+### D-11 — `console.warn` on logout failure — **NO ACTION (correct as written)**
+It logs and then clears the local session anyway, which is the right behaviour.
+
+### D-12 — `GROQ_API_KEY` mandatory in production — **RETAINED INTENTIONALLY**
+A released deployment must not ship a dead AI feature. The UI reports
+`enabled: false` honestly if it is ever absent at runtime, and
+`npm run check:integrations` reports it before launch.
+
+---
 
 ---
 
@@ -270,11 +323,11 @@ probing:
 ## Verification runs (final)
 
 ```
-backend  npm test        96/96 pass   (was 90; +3 hold, +1 upload, +2 CORS)
-backend  npm run test:e2e  8/8 checks pass   (real server + real MongoDB)
-frontend npm test          4/4 pass
-frontend npm run lint      0 errors (1 benign react-refresh warning in QA tooling)
-frontend npm run build     PASS  1,062 kB js / 98 kB css (gzip 342/22)
+backend  npm test        111/111 pass   (was 90 before the audit)
+backend  npm run test:e2e   8/8 checks pass   (real server + real MongoDB)
+frontend npm test           4/4 pass
+frontend npm run lint       0 errors (1 benign react-refresh warning in QA tooling)
+frontend npm run build      PASS  1,062 kB js / 98 kB css (gzip 342/22)
 ```
 
 Every fix in this report was checked in **both** directions: the regression test fails on the

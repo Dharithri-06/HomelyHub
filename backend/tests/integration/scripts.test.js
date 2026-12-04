@@ -157,3 +157,33 @@ describe("create-admin script", { skip }, () => {
     );
   });
 });
+
+describe("production safety rails", () => {
+  it("refuses to seed demo data when NODE_ENV=production", async () => {
+    // Seeding writes demo listings into whatever MONGO_URI points at.
+    // On a production host that is the live database, so the command
+    // must refuse rather than silently pollute real data.
+    const { spawnSync } = await import("node:child_process");
+    const result = spawnSync(process.execPath, ["scripts/seed.js"], {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        NODE_ENV: "production",
+        MONGO_URI: "mongodb://127.0.0.1:1/never-connected",
+        JWT_SECRET: "test-secret-that-is-long-enough-for-the-prod-check-123",
+        RAZORPAY_KEY_ID: "rzp_test_placeholder",
+        RAZORPAY_KEY_SECRET: "placeholder",
+        GROQ_API_KEY: "placeholder",
+      },
+      encoding: "utf8",
+      timeout: 30_000,
+    });
+
+    assert.equal(result.status, 1, "the seed command must exit non-zero");
+    assert.match(
+      `${result.stderr}${result.stdout}`,
+      /Refusing to seed demo data in production/,
+      "it must say why it refused",
+    );
+  });
+});
