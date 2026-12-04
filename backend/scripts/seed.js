@@ -16,14 +16,12 @@
 // ------------------------------------------------------------
 
 import mongoose from "mongoose";
-import connectDB from "../src/utils/db.js";
-import config from "../src/config/env.js";
 import { User } from "../src/models/userModel.js";
 import { Property } from "../src/models/propertyModel.js";
 import logger from "../src/utils/logger.js";
 
-const DEMO_EMAIL = "host@homelyhub.demo";
-const DEMO_PASSWORD = "HomelyHub@123";
+export const DEMO_EMAIL = "host@homelyhub.demo";
+export const DEMO_PASSWORD = "HomelyHub@123";
 
 const PLACEHOLDER = "/assets/template.jpeg";
 
@@ -32,7 +30,7 @@ const images = (seed) =>
     url: `${PLACEHOLDER}?seed=${seed}&i=${index + 1}`,
   }));
 
-const listings = [
+export const DEMO_LISTINGS = [
   {
     propertyName: "Sunny Cottage Two Minutes From Anjuna Beach",
     description:
@@ -90,22 +88,21 @@ const listings = [
   },
 ];
 
-const run = async () => {
-  await connectDB();
-  const reset = process.argv.includes("--reset");
-
+// Create the demo host and listings. Returns a small summary so the
+// script (and the tests) can assert on what happened. Expects an
+// already-open mongoose connection.
+export const seedDemoData = async ({ reset = false, log = logger } = {}) => {
   const existingHost = await User.findOne({ email: DEMO_EMAIL });
 
   if (reset) {
-    if (existingHost) {
-      const removed = await Property.deleteMany({ userId: existingHost._id });
-      await User.deleteOne({ _id: existingHost._id });
-      logger.info(`removed demo host and ${removed.deletedCount} listings`);
-    } else {
-      logger.info("nothing to reset");
+    if (!existingHost) {
+      log.info("nothing to reset");
+      return { reset: true, removedListings: 0, created: 0, skipped: 0 };
     }
-    await mongoose.connection.close();
-    return;
+    const removed = await Property.deleteMany({ userId: existingHost._id });
+    await User.deleteOne({ _id: existingHost._id });
+    log.info(`removed demo host and ${removed.deletedCount} listings`);
+    return { reset: true, removedListings: removed.deletedCount, created: 0, skipped: 0 };
   }
 
   let host = existingHost;
@@ -120,16 +117,19 @@ const run = async () => {
         url: "https://ui-avatars.com/api/?name=Demo+Host&background=0e8b53&color=fff",
       },
     });
-    logger.info("demo host created", { email: DEMO_EMAIL, password: DEMO_PASSWORD });
+    log.info("demo host created", { email: DEMO_EMAIL, password: DEMO_PASSWORD });
   }
 
-  for (const [index, listing] of listings.entries()) {
+  let created = 0;
+  let skipped = 0;
+  for (const [index, listing] of DEMO_LISTINGS.entries()) {
     const exists = await Property.findOne({
       propertyName: listing.propertyName,
       userId: host._id,
     });
     if (exists) {
-      logger.info(`skipped existing listing: ${listing.propertyName}`);
+      skipped += 1;
+      log.info(`skipped existing listing: ${listing.propertyName}`);
       continue;
     }
     await Property.create({
@@ -137,15 +137,28 @@ const run = async () => {
       images: images(index + 1),
       userId: host._id,
     });
-    logger.info(`created listing: ${listing.propertyName}`);
+    created += 1;
+    log.info(`created listing: ${listing.propertyName}`);
   }
 
-  logger.info("seed complete", { demoLogin: DEMO_EMAIL, demoPassword: DEMO_PASSWORD });
-  await mongoose.connection.close();
+  log.info("seed complete", { demoLogin: DEMO_EMAIL, demoPassword: DEMO_PASSWORD });
+  return { reset: false, created, skipped, hostId: String(host._id) };
 };
 
-run().catch(async (error) => {
-  logger.error("seed failed", { message: error.message });
-  await mongoose.connection.close().catch(() => {});
-  process.exit(1);
-});
+// Only run when invoked as a script (npm run seed), not when a test
+// imports the helper above.
+const isMain = process.argv[1] && import.meta.url === `file://${process.argv[1]}`;
+
+if (isMain) {
+  const { default: connectDB } = await import("../src/utils/db.js");
+  const reset = process.argv.includes("--reset");
+  try {
+    await connectDB();
+    await seedDemoData({ reset });
+  } catch (error) {
+    logger.error("seed failed", { message: error.message });
+    process.exitCode = 1;
+  } finally {
+    await mongoose.connection.close().catch(() => {});
+  }
+}
