@@ -1,54 +1,52 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import FilterModal from "./FilterModal";
-
-///dynamic//////////
-import { useDispatch } from "react-redux";
-import { propertyAction } from "../../store/Property/property-slice";
-import { getAllProperties } from "../../store/Property/property-action";
+import { useDispatch, useSelector } from "react-redux";
+import { setSearchParams } from "../../store/Property/property-action";
 
 const Filter = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedFilters, setSelectedFilters] = useState({});
-
-  const handleShowAllPhotos = () => {
-    setIsModalOpen(true);
-  };
-
-  const handleCloseModal = () => {
-    setIsModalOpen(false);
-  };
-
   const dispatch = useDispatch();
-  useEffect(() => {
-    // TODO: add your "apply filters + fetch properties" logic here.
-    // `selectedFilters` holds the values chosen inside FilterModal.
-    dispatch(propertyAction.updateSearchParams(selectedFilters));
-    dispatch(getAllProperties());
-  }, [selectedFilters, dispatch]);
+  const { searchParams } = useSelector((state) => state.properties);
 
-  
-
-
-  const handleFilterChange = (filterName, value) => {
-    setSelectedFilters((prevFilters) => ({
-      ...prevFilters,
-      [filterName]: value,
-    }));
+  // Called by the modal only when "Apply filters" is pressed.
+  const handleFilterChange = (propertyType, roomType, amenities, minPrice, maxPrice) => {
+    dispatch(
+      setSearchParams({
+        ...searchParams,
+        page: 1,
+        propertyType: propertyType || undefined,
+        roomType: roomType || undefined,
+        amenities: amenities.length > 0 ? amenities : undefined,
+        minPrice,
+        maxPrice,
+      }),
+    );
   };
+
+  const activeCount = [
+    searchParams.propertyType,
+    searchParams.roomType,
+    searchParams.minPrice !== undefined,
+    searchParams.maxPrice !== undefined,
+    (searchParams.amenities || []).length > 0,
+  ].filter(Boolean).length;
 
   return (
     <>
-      <span
-        className="material-symbols-outlined filter"
-        onClick={handleShowAllPhotos}
+      <button
+        type="button"
+        className="filter-button"
+        onClick={() => setIsModalOpen(true)}
+        aria-label="Open filters"
       >
-        tune
-      </span>
+        <span className="material-symbols-outlined filter">tune</span>
+        {activeCount > 0 && <span className="filter-count">{activeCount}</span>}
+      </button>
       {isModalOpen && (
         <FilterModal
-          selectedFilters={selectedFilters}
+          selectedFilters={searchParams}
           onFilterChange={handleFilterChange}
-          onClose={handleCloseModal}
+          onClose={() => setIsModalOpen(false)}
         />
       )}
     </>

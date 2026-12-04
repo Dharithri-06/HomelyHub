@@ -1,7 +1,10 @@
 import express from "express";
-import { createTripPlan } from "../controllers/tripController.js";
+import { createTripPlan, getAiStatus } from "../controllers/aiController.js";
 
 const tripRouter = express.Router();
-tripRouter.route("/").post(createTripPlan)
 
-export {tripRouter};
+tripRouter.get("/status", getAiStatus);
+tripRouter.post("/", createTripPlan);
+
+export { tripRouter };
+export default tripRouter;

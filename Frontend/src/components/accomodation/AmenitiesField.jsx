@@ -1,78 +1,54 @@
 import React from "react";
+import PropTypes from "prop-types";
+import { AMENITIES } from "../../utils/constants";
 
-const initialamenities = [
-  { id: "wifi", value: "Wifi", checked: false, icon: "wifi" },
-  {
-    id: "kitchen",
-    value: "Kitchen",
-    checked: false,
-    icon: "kitchen",
-  },
-  {
-    id: "parking",
-    value: "Free Parking",
-    checked: false,
-    icon: "garage_home",
-  },
-  {
-    id: "washingmachine",
-    value: "Washing Machine",
-    icon: "local_laundry_service",
-    checked: false,
-  },
-  { id: "tv", value: "Tv", checked: false, icon: "tv" },
-  { id: "pool", value: "Pool", checked: false, icon: "pool" },
-  { id: "ac", value: "Ac", checked: false, icon: "air" },
-];
-
+// Canonical amenity names - the API rejects anything else, so the
+// form can never submit a value the model does not understand.
 const AmenitiesField = ({ form }) => {
+  const Form = form;
   return (
-    <div className="perks-container">
-      <h4 className="perks-header">Amenities</h4>
-      <p className="form-paras">Select perks</p>
+  <div className="perks-container">
+    <Form.Field name="amenities">
+      {(field) => {
+        const selected = field.state.value || [];
+        const toggle = (amenity) => {
+          const exists = selected.some((item) => item.name === amenity.name);
+          field.handleChange(
+            exists
+              ? selected.filter((item) => item.name !== amenity.name)
+              : [...selected, { name: amenity.name, icon: amenity.icon }],
+          );
+        };
 
-      <form.Field name="amenities">
-        {(field) => (
+        return (
           <div className="perks row">
-            {initialamenities.map((amenity) => (
-              <div
-                key={amenity.id}
-                className={`${amenity.id}-box checkbox-container col-sm-12 col-md-3 col-lg-2`}
-              >
-                <input
-                  type="checkbox"
-                  checked={field.state.value.some(
-                    (item) => item.name === amenity.value
-                  )}
-                  onChange={(e) => {
-                    const isChecked = e.target.checked;
-                    const currentAmenities = field.state.value || [];
-
-                    if (isChecked) {
-                      field.handleChange([
-                        ...currentAmenities,
-                        { name: amenity.value, icon: amenity.icon },
-                      ]);
-                    } else {
-                      field.handleChange(
-                        currentAmenities.filter(
-                          (item) => item.name !== amenity.value
-                        )
-                      );
-                    }
-                  }}
-                />
-                <span className="material-symbols-outlined">
-                  {amenity.icon}
-                </span>
-                <span>{amenity.value}</span>
-              </div>
-            ))}
+            {AMENITIES.map((amenity) => {
+              const checked = selected.some((item) => item.name === amenity.name);
+              return (
+                <label
+                  key={amenity.name}
+                  className={`amenity-box ${checked ? "checked" : ""}`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggle(amenity)}
+                  />
+                  <span className="material-symbols-outlined">{amenity.icon}</span>
+                  <span>{amenity.label}</span>
+                </label>
+              );
+            })}
           </div>
-        )}
-      </form.Field>
-    </div>
+        );
+      }}
+    </Form.Field>
+  </div>
   );
+};
+
+AmenitiesField.propTypes = {
+  form: PropTypes.object.isRequired,
 };
 
 export default AmenitiesField;

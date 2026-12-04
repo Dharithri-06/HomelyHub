@@ -1,165 +1,149 @@
-import React, { Fragment, useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import "../../css/Profile.css";
+import "../../css/Common.css";
 import { useDispatch, useSelector } from "react-redux";
 import { updateUser } from "../../store/User/user-action";
-import { useForm } from "@tanstack/react-form";
+import { userActions } from "../../store/User/user-slice";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import { userActions } from "../../store/User/user-slice";
+import { Link } from "react-router-dom";
 
 const EditProfile = () => {
-  const { user, errors, loading } = useSelector((state) => state.user);
-  const [avatarPreview, setAvatarPreview] = useState(
-    user.avatar.url || "https://i.pravatar.cc/150?img=3"
-  );
+  const { user, errors, updating } = useSelector((state) => state.user);
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const fileRef = useRef(null);
 
-  const originalUserData = {
-    name: user?.name || "",
-    phoneNumber: user?.phoneNumber || "",
-    avatar: user?.avatar?.url || "",
-  };
-
-  const onChange = (e) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (reader.readyState === 2) {
-        setAvatarPreview(reader.result);
-        form.setFieldValue("avatar", reader.result);
-      }
-    };
-    reader.readAsDataURL(e.target.files[0]);
-  };
-
-  const form = useForm({
-    defaultValues: {
-      name: "",
-      phoneNumber: "",
-      avatar: "",
-    },
-    onSubmit: ({ value }) => {
-      const updatedFields = {};
-
-      if (value.name !== originalUserData.name) {
-        updatedFields.name = value.name;
-      }
-      if (value.phoneNumber !== originalUserData.phoneNumber) {
-        updatedFields.phoneNumber = value.phoneNumber;
-      }
-      if (value.avatar !== originalUserData.avatar) {
-        updatedFields.avatar = value.avatar;
-      }
-
-      if (Object.keys(updatedFields).length === 0) {
-        toast("No changes made");
-        return;
-      }
-      console.log(updatedFields);
-      dispatch(updateUser(updatedFields));
-      navigate("/profile");
-      toast.success("Profile Updated");
-    },
-  });
+  const [name, setName] = useState(user?.name || "");
+  const [phoneNumber, setPhoneNumber] = useState(user?.phoneNumber || "");
+  const [avatarFile, setAvatarFile] = useState(null);
+  const [avatarPreview, setAvatarPreview] = useState(user?.avatar?.url || "");
 
   useEffect(() => {
-    if (errors && errors.length > 0) {
+    if (errors) {
       toast.error(errors);
       dispatch(userActions.clearErrors());
-    } else if (user) {
-      form.setFieldValue("name", user.name);
-      form.setFieldValue("phoneNumber", user.phoneNumber);
-      form.setFieldValue(
-        "avatar",
-        user.avatar.url || "https://i.pravatar.cc/150?img=3"
-      );
+    }
+  }, [errors, dispatch]);
+
+  useEffect(() => {
+    if (user) {
+      setName(user.name || "");
+      setPhoneNumber(user.phoneNumber || "");
+      setAvatarPreview(user.avatar?.url || "");
     }
   }, [user]);
 
+  const onFileChange = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      toast.error("Only JPEG, PNG or WebP images are allowed");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Avatar must be 5 MB or smaller");
+      return;
+    }
+    setAvatarFile(file);
+    const reader = new FileReader();
+    reader.onload = () => setAvatarPreview(reader.result);
+    reader.readAsDataURL(file);
+  };
+
+  const submit = async (event) => {
+    event.preventDefault();
+
+    if (name.trim().length < 2) {
+      toast.error("Please enter your name");
+      return;
+    }
+    if (!/^[0-9+\-\s]{7,16}$/.test(phoneNumber)) {
+      toast.error("Please enter a valid phone number");
+      return;
+    }
+
+    let payload;
+    if (avatarFile) {
+      payload = new FormData();
+      payload.append("name", name.trim());
+      payload.append("phoneNumber", phoneNumber.trim());
+      payload.append("avatar", avatarFile);
+    } else {
+      payload = { name: name.trim(), phoneNumber: phoneNumber.trim() };
+    }
+
+    const result = await dispatch(updateUser(payload));
+    if (result.ok) {
+      toast.success("Profile updated");
+      navigate("/profile");
+    } else {
+      toast.error(result.message);
+    }
+  };
+
   return (
-    <Fragment>
-      <div className="row wrapper ">
-        <div className="col-10 col-lg-5 updateprofile">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              form.handleSubmit();
-            }}
-            encType="multipart/form-data"
-          >
-            <h1 className="mt-2 mb-5">Update Profile</h1>
+    <div className="row wrapper">
+      <form className="col-11 col-md-9 col-lg-6 updateprofile" onSubmit={submit}>
+        <h1 className="mt-2 mb-4">Update profile</h1>
 
-            <form.Field name="name">
-              {(field) => (
-                <div className="form-group">
-                  <label htmlFor="email_field">Name</label>
-                  <input
-                    type="text"
-                    id="name_field"
-                    className="form-control"
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                  />
-                </div>
-              )}
-            </form.Field>
-            <form.Field name="phoneNumber">
-              {(field) => (
-                <div className="form-group">
-                  <label htmlFor="email_field">Phone Number</label>
-                  <input
-                    type="number"
-                    id="email_field"
-                    className="form-control"
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                  />
-                </div>
-              )}
-            </form.Field>
-
-            <form.Field name="avatar">
-              {(field) => (
-                <div className="form-group">
-                  <label htmlFor="avatar_upload">Avatar</label>
-                  <div className="d-flex align-items-center">
-                    <div>
-                      <figure className="avatar mr-3 item-rtl">
-                        <img
-                          src={avatarPreview}
-                          className="rounded-circle"
-                          alt="Avatar Preview"
-                        />
-                      </figure>
-                    </div>
-                    <div className="custom-file">
-                      <input
-                        type="file"
-                        name={field.name}
-                        className="custom-file-input"
-                        id="avatarupdate"
-                        accept="image/*"
-                        onChange={onChange}
-                      />
-                      <label className="custom-file-label" htmlFor="customFile">
-                        Choose Avatar
-                      </label>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </form.Field>
-            <button
-              type="submit"
-              className=" update-btn btn-block "
-
-            >
-              {loading ? "Updating" : "Update"}
-            </button>
-          </form>
+        <div className="form-group">
+          <label htmlFor="name_field">Name</label>
+          <input
+            type="text"
+            id="name_field"
+            className="form-control"
+            value={name}
+            maxLength={50}
+            onChange={(event) => setName(event.target.value)}
+          />
         </div>
-      </div>
-    </Fragment>
+
+        <div className="form-group">
+          <label htmlFor="phone_field">Phone number</label>
+          <input
+            type="tel"
+            id="phone_field"
+            className="form-control"
+            value={phoneNumber}
+            onChange={(event) => setPhoneNumber(event.target.value)}
+          />
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="avatar_upload">Avatar</label>
+          <div className="d-flex align-items-center profile-avatar-row">
+            <figure className="avatar mr-3">
+              {avatarPreview ? (
+                <img className="rounded-circle" src={avatarPreview} alt="Avatar preview" />
+              ) : (
+                <span className="material-symbols-outlined">account_circle</span>
+              )}
+            </figure>
+            <div>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                id="avatar_upload"
+                className="custom-file-input"
+                onChange={onFileChange}
+              />
+              <small className="form-hint">JPEG, PNG or WebP · max 5 MB</small>
+            </div>
+          </div>
+        </div>
+
+        <div className="edit-actions">
+          <button type="submit" className="btn-primary" disabled={updating}>
+            {updating ? "Updating…" : "Save changes"}
+          </button>
+          <Link to="/profile" className="btn-ghost">
+            Cancel
+          </Link>
+        </div>
+      </form>
+    </div>
   );
 };
 

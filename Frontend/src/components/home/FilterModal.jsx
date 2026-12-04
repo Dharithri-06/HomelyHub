@@ -1,211 +1,202 @@
 import React, { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import "../../css/FilterModal.css";
-import "react-input-range/lib/css/index.css";
-import InputRange from "react-input-range";
+import "../../css/Common.css";
+import { AMENITIES, PROPERTY_TYPES, ROOM_TYPES } from "../../utils/constants";
+
+// Values must match what the API stores exactly:
+//   propertyType: "House" | "Flat" | "Guest House" | "Hotel"
+//   roomType:     "Anytype" | "Room" | "Entire Home"
+//   amenities:    canonical names from utils/constants
+const PROPERTY_TYPE_ICONS = {
+  House: "home",
+  Flat: "apartment",
+  "Guest House": "hotel",
+  Hotel: "meeting_room",
+};
+const ROOM_TYPE_ICONS = {
+  "Entire Home": "holiday_village",
+  Room: "bed",
+  Anytype: "apartment",
+};
+
+const PRICE_FLOOR = 0;
+const PRICE_CEIL = 50000;
+const PRICE_STEP = 500;
 
 const FilterModal = ({ selectedFilters, onFilterChange, onClose }) => {
-  const [priceRange, setPriceRange] = useState({
-    min: selectedFilters.priceRange?.min || 600,
-    max: selectedFilters.priceRange?.max || 30000,
-  });
-
-  const [propertyType, setPropertyType] = useState(
-    selectedFilters.propertyType || ""
-  );
-
+  const [minPrice, setMinPrice] = useState(selectedFilters.minPrice ?? PRICE_FLOOR);
+  const [maxPrice, setMaxPrice] = useState(selectedFilters.maxPrice ?? PRICE_CEIL);
+  const [propertyType, setPropertyType] = useState(selectedFilters.propertyType || "");
   const [roomType, setRoomType] = useState(selectedFilters.roomType || "");
-
   const [amenities, setAmenities] = useState(selectedFilters.amenities || []);
 
   useEffect(() => {
-    setPriceRange({
-      min: selectedFilters.priceRange?.min || 600,
-      max: selectedFilters.priceRange?.max || 30000,
-    });
+    setMinPrice(selectedFilters.minPrice ?? PRICE_FLOOR);
+    setMaxPrice(selectedFilters.maxPrice ?? PRICE_CEIL);
     setPropertyType(selectedFilters.propertyType || "");
     setRoomType(selectedFilters.roomType || "");
     setAmenities(selectedFilters.amenities || []);
   }, [
-    selectedFilters.priceRange,
+    selectedFilters.minPrice,
+    selectedFilters.maxPrice,
     selectedFilters.propertyType,
     selectedFilters.roomType,
     selectedFilters.amenities,
   ]);
 
-  const handlePriceRangeChange = (value) => {
-    setPriceRange(value);
-  };
+  // Esc closes the dialog
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+    };
+  }, [onClose]);
 
-  const handleMinInputChange = (e) => {
-    const minValue = parseInt(e.target.value, 10);
-    setPriceRange((prev) => ({ ...prev, min: minValue }));
-  };
+  const clampPrice = (value, min, max) => Math.min(max, Math.max(min, Number(value) || 0));
 
-  const handleMaxInputChange = (e) => {
-    const maxValue = parseInt(e.target.value, 10);
-    setPriceRange((prev) => ({ ...prev, max: maxValue }));
-  };
-
-  const handleFilterChange = () => {
-    onFilterChange("minPrice", priceRange.min);
-    onFilterChange("maxPrice", priceRange.max);
-    onFilterChange("propertyType", propertyType);
-    onFilterChange("roomType", roomType);
+  const apply = () => {
+    const low = Math.min(minPrice, maxPrice);
+    const high = Math.max(minPrice, maxPrice);
     onFilterChange(
-      "amenities",
-      amenities.map((a) => a)
+      propertyType,
+      roomType,
+      amenities,
+      low === PRICE_FLOOR ? undefined : low,
+      high === PRICE_CEIL ? undefined : high,
     );
-
     onClose();
   };
 
-  const propertyTypeOptions = [
-    { value: "house", label: "House", icon: "home" },
-    { value: "flat", label: "Flat", icon: "apartment" },
-    { value: "guest-house", label: "Guest House", icon: "hotel" },
-    { value: "hotel", label: "Hotel", icon: "meeting_room" },
-  ];
-
-  const roomTypeOptions = [
-    { value: "Entire Home", label: "Entire Home", icon: "hotel" },
-    { value: "Room", label: "Room", icon: "meeting_room" },
-    { value: "Anytype", label: "Any Type", icon: "apartment" },
-  ];
-
-  const amenitiesOptions = [
-    { value: "Wifi", label: "Wi-Fi", icon: "wifi" },
-    { value: "Kitchen", label: "Kitchen", icon: "kitchen" },
-    { value: "Ac", label: "AC", icon: "ac_unit" },
-    {
-      value: "Washing Machine",
-      label: "Washing Machine",
-      icon: "local_laundry_service",
-    },
-    { value: "Tv", label: "TV", icon: "tv" },
-    { value: "Pool", label: "Pool", icon: "pool" },
-    { value: "Free Parking", label: "Free Parking", icon: "local_parking" },
-  ];
-
-  const handleClearFilters = () => {
-    setPriceRange({ min: 600, max: 30000 });
+  const clear = () => {
+    setMinPrice(PRICE_FLOOR);
+    setMaxPrice(PRICE_CEIL);
     setPropertyType("");
     setRoomType("");
     setAmenities([]);
   };
-  const handleAmenitiesChange = (selectedAmenity) => {
-    setAmenities((prevAmenities) =>
-      prevAmenities.includes(selectedAmenity)
-        ? prevAmenities.filter((item) => item !== selectedAmenity)
-        : [...prevAmenities, selectedAmenity]
-    );
-  };
-  const handlePropertyTypeChange = (selectedType) => {
-    setPropertyType((prevType) =>
-      prevType === selectedType ? "" : selectedType
-    );
-  };
 
-  const handleRoomTypeChange = (selectedType) => {
-    setRoomType((prevType) => (prevType === selectedType ? "" : selectedType));
+  const toggleAmenity = (name) => {
+    setAmenities((previous) =>
+      previous.includes(name)
+        ? previous.filter((item) => item !== name)
+        : [...previous, name],
+    );
   };
 
   return (
-    <div className="modal-backdrop">
-      <div className="modal-content">
+    <div className="modal-backdrop" role="presentation" onClick={onClose}>
+      <div
+        className="modal-content"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Filters"
+        onClick={(event) => event.stopPropagation()}
+      >
         <h4>
           Filters <hr />
         </h4>
-        <button className="close-button" onClick={onClose}>
+        <button className="close-button" onClick={onClose} aria-label="Close filters">
           <span>&times;</span>
         </button>
 
         <div className="modal-filters-container">
           <div className="filter-section">
-            <label>Price Range:</label>
-
-            <InputRange
-              minValue={600}
-              maxValue={30000}
-              value={priceRange}
-              onChange={handlePriceRangeChange}
-            />
+            <label htmlFor="min-price">Price per night (₹)</label>
             <div className="range-inputs">
               <input
+                id="min-price"
                 type="number"
-                value={priceRange.min}
-                onChange={handleMinInputChange}
+                min={PRICE_FLOOR}
+                max={PRICE_CEIL}
+                step={PRICE_STEP}
+                value={minPrice}
+                onChange={(event) =>
+                  setMinPrice(clampPrice(event.target.value, PRICE_FLOOR, PRICE_CEIL))
+                }
+                placeholder="Min"
               />
-              <span>-</span>
+              <span>to</span>
               <input
                 type="number"
-                value={priceRange.max}
-                onChange={handleMaxInputChange}
+                min={PRICE_FLOOR}
+                max={PRICE_CEIL}
+                step={PRICE_STEP}
+                value={maxPrice}
+                onChange={(event) =>
+                  setMaxPrice(clampPrice(event.target.value, PRICE_FLOOR, PRICE_CEIL))
+                }
+                placeholder="Max"
               />
             </div>
           </div>
+
           <div className="filter-section">
-            <label>Property Type:</label>
+            <label>Property type</label>
             <div className="icon-box">
-              {propertyTypeOptions.map((option) => (
-                <div
-                  key={option.value}
-                  className={`selectable-box ${
-                    propertyType === option.value ? "selected" : ""
-                  }`}
-                  onClick={() => handlePropertyTypeChange(option.value)}
+              {PROPERTY_TYPES.map((type) => (
+                <button
+                  type="button"
+                  key={type}
+                  className={`selectable-box ${propertyType === type ? "selected" : ""}`}
+                  onClick={() => setPropertyType(propertyType === type ? "" : type)}
+                  aria-pressed={propertyType === type}
                 >
-                  <span className="material-icons">{option.icon}</span>
-                  <span>{option.label}</span>
-                </div>
+                  <span className="material-icons">{PROPERTY_TYPE_ICONS[type]}</span>
+                  <span>{type}</span>
+                </button>
               ))}
             </div>
           </div>
 
           <div className="filter-section">
-            <label>Room Type:</label>
+            <label>Room type</label>
             <div className="icon-box">
-              {roomTypeOptions.map((option) => (
-                <div
-                  key={option.value}
-                  className={`selectable-box ${
-                    roomType === option.value ? "selected" : ""
-                  }`}
-                  onClick={() => handleRoomTypeChange(option.value)}
+              {ROOM_TYPES.map((type) => (
+                <button
+                  type="button"
+                  key={type}
+                  className={`selectable-box ${roomType === type ? "selected" : ""}`}
+                  onClick={() => setRoomType(roomType === type ? "" : type)}
+                  aria-pressed={roomType === type}
                 >
-                  <span className="material-icons">{option.icon}</span>
-                  <span>{option.label}</span>
-                </div>
+                  <span className="material-icons">{ROOM_TYPE_ICONS[type]}</span>
+                  <span>{type}</span>
+                </button>
               ))}
             </div>
           </div>
 
           <div className="filter-section">
-            <label>Amenities:</label>
+            <label>Amenities</label>
             <div className="amenities-checkboxes">
-              {amenitiesOptions.map((option) => (
-                <div key={option.value} className="amenity-checkbox">
+              {AMENITIES.map((amenity) => (
+                <label key={amenity.name} className="amenity-checkbox">
                   <input
                     type="checkbox"
-                    value={option.value}
-                    checked={amenities.includes(option.value)}
-                    onChange={() => handleAmenitiesChange(option.value)}
+                    value={amenity.name}
+                    checked={amenities.includes(amenity.name)}
+                    onChange={() => toggleAmenity(amenity.name)}
                   />
-
-                  <span className="material-icons amenitieslabel">
-                    {option.icon}
-                  </span>
-                  <span>{option.label}</span>
-                </div>
+                  <span className="material-icons amenitieslabel">{amenity.icon}</span>
+                  <span>{amenity.label}</span>
+                </label>
               ))}
             </div>
           </div>
 
           <div className="filter-buttons">
-            <button className="clear-button" onClick={handleClearFilters}>
+            <button type="button" className="clear-button" onClick={clear}>
               Clear
             </button>
-            <button onClick={handleFilterChange}>Apply Filters</button>
+            <button type="button" onClick={apply}>
+              Apply filters
+            </button>
           </div>
         </div>
       </div>

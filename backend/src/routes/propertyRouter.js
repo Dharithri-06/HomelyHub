@@ -1,9 +1,40 @@
 import express from "express";
-import { getProperties, getProperty} from "../controllers/propertyController.js";
+import {
+  createProperty,
+  deleteProperty,
+  deletePropertyImage,
+  getAvailability,
+  getFilterOptions,
+  getMyProperties,
+  getProperties,
+  getProperty,
+  updateProperty,
+  uploadPropertyImages,
+} from "../controllers/propertyController.js";
+import { protect } from "../middleware/auth.js";
+import { uploadImages } from "../utils/storage.js";
 
-const propertyRouter = express.Router()
+const propertyRouter = express.Router();
 
-propertyRouter.route("/").get(getProperties)
-propertyRouter.route("/:id").get(getProperty)
+// public
+propertyRouter.get("/filters", getFilterOptions);
+propertyRouter.get("/", getProperties);
+propertyRouter.get("/:id/availability", getAvailability);
+propertyRouter.get("/:id", getProperty);
 
-export{propertyRouter};
+// host only - declared after the public GETs so "mine" is not
+// swallowed by "/:id"
+propertyRouter.get("/host/mine", protect, getMyProperties);
+propertyRouter.post("/", protect, uploadImages.array("images", 12), createProperty);
+propertyRouter.patch("/:id", protect, updateProperty);
+propertyRouter.delete("/:id", protect, deleteProperty);
+propertyRouter.post(
+  "/:id/images",
+  protect,
+  uploadImages.array("images", 8),
+  uploadPropertyImages,
+);
+propertyRouter.delete("/:id/images/:publicId", protect, deletePropertyImage);
+
+export { propertyRouter };
+export default propertyRouter;

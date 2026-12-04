@@ -1,29 +1,26 @@
-import{propertDetailsAction} from "./propertyDetails-slice";
-import {axiosInstance} from "../../utils/axios"
+import { propertDetailsAction } from "./propertyDetails-slice";
+import { axiosInstance, readError } from "../../utils/axios";
 
-// fetch details of one specific property using its id
+// One property, including its blocked date ranges.
+export const getPropertyDetails = (id) => async (dispatch) => {
+  try {
+    dispatch(propertDetailsAction.getListRequest());
+    const { data } = await axiosInstance.get(`/v1/rent/listing/${id}`);
+    dispatch(propertDetailsAction.getPropertyDetails(data.data));
+    return { ok: true, property: data.data };
+  } catch (error) {
+    const { message } = readError(error, "Could not load this property");
+    dispatch(propertDetailsAction.getErrors(message));
+    return { ok: false, message };
+  }
+};
 
-//recv property id
-// start loading
-//call backend api
-//wait for response
-//get the property data
-//store details in redux
-// If error store error in redux
-
-
-export const getPropertyDetails =(id) => async(dispatch) =>{
-    try{
-     dispatch(propertDetailsAction.getListRequest());
-     const response = await axiosInstance(`/v1/rent/listing/${id}`)
-     console.log(response);
-     if(!response){
-        throw new Error ("Could not fetch any propertyDetails")
-     }
-
-     const{data} = response.data;
-     dispatch(propertDetailsAction.getPropertyDetails(data))
-    }catch(error){
-     dispatch(propertDetailsAction.getErrors(error.response.data.error))
-    }
-}
+// Re-read availability after a booking so the calendar is fresh.
+export const refreshAvailability = (id) => async () => {
+  try {
+    const { data } = await axiosInstance.get(`/v1/rent/listing/${id}/availability`);
+    return { ok: true, availability: data.data };
+  } catch (error) {
+    return { ok: false, ...readError(error) };
+  }
+};

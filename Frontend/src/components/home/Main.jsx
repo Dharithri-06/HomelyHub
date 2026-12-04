@@ -3,14 +3,14 @@ import { Outlet } from "react-router-dom";
 import Footer from "./Footer";
 import Header from "./Header";
 
-const Main = () => {
-  return (
-    <div>
-      <Header />
+const Main = () => (
+  <div className="app-shell">
+    <Header />
+    <main className="app-main">
       <Outlet />
-      <Footer />
-    </div>
-  );
-};
+    </main>
+    <Footer />
+  </div>
+);
 
 export default Main;

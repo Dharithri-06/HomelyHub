@@ -1,28 +1,35 @@
 import express from "express";
-
 import {
   check,
   forgotPassword,
   login,
   logout,
-  protect,
   resetPassword,
   signup,
   updateMe,
   updatePassword,
 } from "../controllers/authController.js";
-import {writeDescription} from "../controllers/tripController.js"
+import { writeDescription } from "../controllers/aiController.js";
+import { protect } from "../middleware/auth.js";
+import { authLimiter } from "../middleware/rateLimit.js";
+import { uploadImages } from "../utils/storage.js";
 
 const router = express.Router();
 
-router.route("/signup").post(signup);
-router.route("/login").post(login);
-router.route("/logout").get(logout);
-router.route("/updateMe").patch(protect, updateMe);
-router.route("/updateMyPassword").patch(protect, updatePassword);
-router.route("/forgotPassword").post(forgotPassword);
-router.route("/resetPassword/:token").patch(resetPassword);
-router.route("/me").get(protect, check);
-router.route("/generateDescription").post(protect, writeDescription)
+// public
+router.post("/signup", authLimiter, signup);
+router.post("/login", authLimiter, login);
+router.get("/logout", logout);
+router.post("/forgotPassword", authLimiter, forgotPassword);
+router.patch("/resetPassword/:token", authLimiter, resetPassword);
+
+// protected
+router.get("/me", protect, check);
+router.patch("/updateMe", protect, uploadImages.single("avatar"), updateMe);
+router.patch("/updateMyPassword", protect, authLimiter, updatePassword);
+
+// AI description (uses the existing URL the frontend already calls)
+router.post("/generateDescription", protect, writeDescription);
 
 export { router };
+export default router;
