@@ -10,7 +10,7 @@
 
 import { JSDOM } from "jsdom";
 import { build } from "esbuild";
-import path from "node:path";
+
 import fs from "node:fs/promises";
 
 const apiBase = process.argv[2] || "http://localhost:8080/api";

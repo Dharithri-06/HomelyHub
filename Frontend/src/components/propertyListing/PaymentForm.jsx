@@ -5,7 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import toast from "react-hot-toast";
 import { createBookingOrder } from "../../store/Booking/booking-action";
-import { formatMoney, nightsBetween, toIsoDate } from "../../utils/constants";
+import { apiDayKey, formatMoney, nightsBetween, toIsoDate } from "../../utils/constants";
 
 const { RangePicker } = DatePicker;
 
@@ -36,14 +36,21 @@ const PaymentForm = ({
   );
   const estimate = nights * Number(price || 0);
 
+  // Booked ranges arrive as "YYYY-MM-DD" strings, which JavaScript
+  // parses as UTC midnight. Comparing those as Date objects and then
+  // using local setters shifts the window a day early anywhere west of
+  // UTC, greying out a free night and offering a booked one. Compare
+  // calendar days as strings instead: the API definition of a night is
+  // pure calendar arithmetic, so no timezone can destabilise it.
   const bookedDates = useMemo(() => {
     const source = blockedRanges.length > 0 ? blockedRanges : currentBookings;
     return source
       .filter((booking) => booking?.fromDate && booking?.toDate)
       .map((booking) => ({
-        from: new Date(booking.fromDate),
-        to: new Date(booking.toDate),
-      }));
+        from: apiDayKey(booking.fromDate),
+        to: apiDayKey(booking.toDate),
+      }))
+      .filter((booking) => booking.from && booking.to);
   }, [blockedRanges, currentBookings]);
 
   const isDateDisabled = (current) => {
@@ -51,13 +58,10 @@ const PaymentForm = ({
     const day = current.startOf("day");
     if (day.isBefore(new Date(), "day")) return true;
     // a day is unavailable when any confirmed stay covers it
-    return bookedDates.some((booking) => {
-      const from = new Date(booking.from);
-      from.setHours(0, 0, 0, 0);
-      const to = new Date(booking.to);
-      to.setHours(0, 0, 0, 0);
-      return day.isSameOrAfter(from, "day") && day.isBefore(to, "day");
-    });
+    const dayKey = day.format("YYYY-MM-DD");
+    return bookedDates.some(
+      (booking) => dayKey >= booking.from && dayKey < booking.to,
+    );
   };
 
   const submit = async (event) => {

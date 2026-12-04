@@ -77,6 +77,52 @@ export const findOverlappingBookings = async (propertyId, from, to, { ignoreStat
   return Booking.find(query).select("fromDate toDate status user").lean();
 };
 
+// How long a guest has to pay before their hold is released.
+export const HOLD_MINUTES = 15;
+
+// ------------------------------------------------------------
+// Expired holds must be released before ANY availability
+// decision, otherwise an abandoned checkout keeps the nights
+// blocked forever: the calendar reads `pending` bookings, and
+// nothing ever moves them to `expired`.
+//
+// This sweep is global on purpose. A hold belongs to a guest,
+// not to the property the next guest happens to query, so
+// scoping it by property leaves stale holds on other listings
+// (and on this listing when a different user queries it).
+//
+// Returns the ids of the properties whose calendar changed so
+// the caller can re-sync their embedded currentBookings.
+export const releaseExpiredHolds = async () => {
+  const cutoff = new Date(Date.now() - HOLD_MINUTES * 60 * 1000);
+  const stale = await Booking.find({
+    status: "pending",
+    "payment.status": "pending",
+    createdAt: { $lt: cutoff },
+  })
+    .select("_id property")
+    .lean();
+
+  if (stale.length === 0) return [];
+
+  await Booking.updateMany(
+    { _id: { $in: stale.map((booking) => booking._id) } },
+    {
+      $set: {
+        status: "expired",
+        "payment.status": "failed",
+        "payment.failureReason": "Payment not completed in time",
+      },
+    },
+  );
+
+  const propertyIds = [...new Set(stale.map((booking) => String(booking.property)))];
+  for (const propertyId of propertyIds) {
+    await syncPropertyAvailability(propertyId);
+  }
+  return propertyIds;
+};
+
 export const assertPropertyAvailable = async (propertyId, from, to) => {
   const clashes = await findOverlappingBookings(propertyId, from, to);
   if (clashes.length > 0) {
@@ -161,6 +207,7 @@ export const syncPropertyAvailability = async (propertyId) => {
 };
 
 export default {
+  releaseExpiredHolds,
   validateStayDates,
   nightsBetween,
   rangesOverlap,

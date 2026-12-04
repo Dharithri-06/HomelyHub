@@ -12,7 +12,8 @@
     "seed": "node scripts/seed.js",
     "create-admin": "node scripts/createAdmin.js",
     "test:db:setup": "node tools/enable-embedded-mongo.mjs",
-    "dev:embedded": "node tools/dev-embedded-server.mjs"
+    "dev:embedded": "node tools/dev-embedded-server.mjs",
+    "test:e2e": "node tests/e2e/hold-expiry.e2e.mjs"
   },
   "keywords": [],
   "author": "",

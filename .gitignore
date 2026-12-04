@@ -10,6 +10,9 @@ node_modules/
 dist/
 build/
 
+# QA harness build output
+Frontend/.qa-out/
+
 # runtime artefacts
 backend/uploads/
 backend/tests/setup/tmp-uploads/

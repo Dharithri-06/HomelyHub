@@ -1,5 +1,6 @@
 import { after, before, beforeEach, describe, it } from "node:test";
 import crypto from "node:crypto";
+import mongoose from "mongoose";
 import assert from "node:assert/strict";
 import request from "supertest";
 import {
@@ -292,5 +293,95 @@ describe("booking and payment", { skip }, () => {
     const day = (value) => new Date(value).toISOString().slice(0, 10);
     assert.equal(day(ranges[0].fromDate), day(futureIso(10)));
     assert.equal(day(ranges[0].toDate), day(futureIso(13)));
+  });
+  it("releases an abandoned hold so the nights become bookable again", async () => {
+    const { guest, property } = await setup();
+    const order = await orderFor(guest, property);
+    assert.equal(order.status, 201, order.body.message);
+
+    // Age the hold past the 15 minute window. Time is not mocked on
+    // purpose: the check under test is the createdAt comparison.
+    // The raw driver is required because `timestamps: true` makes
+    // Mongoose strip createdAt from updates.
+    await Booking.collection.updateOne(
+      { _id: new mongoose.Types.ObjectId(order.body.data.bookingId) },
+      { $set: { createdAt: new Date(Date.now() - 60 * 60 * 1000) } },
+    );
+    const aged = await Booking.collection.findOne({
+      _id: new mongoose.Types.ObjectId(order.body.data.bookingId),
+    });
+    assert.ok(
+      Date.now() - new Date(aged.createdAt).getTime() > 15 * 60 * 1000,
+      "the hold must actually be aged for this test to mean anything",
+    );
+
+    // A different guest hits the same dates. Before the fix this was a
+    // permanent 409: the sweep ran after the availability check and only
+    // ever looked at the property it was already too late for.
+    const rival = makeAgent();
+    await signupUser(rival, { name: "Second Guest" });
+    const second = await orderFor(rival, property);
+    assert.equal(second.status, 201, second.body.message);
+
+    const stale = await Booking.findById(order.body.data.bookingId);
+    assert.equal(stale.status, "expired");
+    assert.equal(stale.payment.status, "failed");
+
+    // ...and the calendar the guest sees agrees with that.
+    const availability = await request(app).get(
+      `/api/v1/rent/listing/${property._id}/availability`,
+    );
+    assert.equal(availability.status, 200);
+    const blocked = availability.body.data.blockedRanges;
+    assert.equal(blocked.length, 1, "only the live hold should block dates");
+    const day = (value) => new Date(value).toISOString().slice(0, 10);
+    assert.equal(day(blocked[0].fromDate), day(futureIso(10)));
+  });
+
+  it("releases an abandoned hold on a different listing too", async () => {
+    // A hold must not depend on which property the next guest browses:
+    // the old sweep was scoped to the property being booked.
+    const { host, guest, property } = await setup();
+    const other = await createProperty(host, { price: 1800 });
+    assert.equal(other.status, 201, other.body.message);
+
+    const stuck = await orderFor(guest, property);
+    assert.equal(stuck.status, 201, stuck.body.message);
+    await Booking.collection.updateOne(
+      { _id: new mongoose.Types.ObjectId(stuck.body.data.bookingId) },
+      { $set: { createdAt: new Date(Date.now() - 60 * 60 * 1000) } },
+    );
+
+    // Guest browses a DIFFERENT listing's calendar before anyone books it.
+    const calendar = await request(app).get(
+      `/api/v1/rent/listing/${other.body.data._id}/availability`,
+    );
+    assert.equal(calendar.status, 200);
+
+    // The sweep is global, so the stale hold is already gone...
+    const stale = await Booking.findById(stuck.body.data.bookingId);
+    assert.equal(stale.status, "expired");
+
+    // ...and its own dates are free again.
+    const rival = makeAgent();
+    await signupUser(rival, { name: "Third Guest" });
+    const second = await orderFor(rival, property);
+    assert.equal(second.status, 201, second.body.message);
+  });
+
+  it("does not release a hold that is still young", async () => {
+    // The release must not be so eager that an in-progress payment
+    // loses its dates.
+    const { guest, property } = await setup();
+    const order = await orderFor(guest, property);
+    assert.equal(order.status, 201, order.body.message);
+
+    const rival = makeAgent();
+    await signupUser(rival, { name: "Impatient Guest" });
+    const clash = await orderFor(rival, property);
+    assert.equal(clash.status, 409, "a live hold must still block the dates");
+
+    const held = await Booking.findById(order.body.data.bookingId);
+    assert.equal(held.status, "pending");
   });
 });

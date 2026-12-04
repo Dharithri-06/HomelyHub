@@ -1,5 +1,9 @@
 import { after, before, beforeEach, describe, it } from "node:test";
+import path from "node:path";
+import { existsSync, readdirSync } from "node:fs";
 import request from "supertest";
+import { Property } from "../../src/models/propertyModel.js";
+import config from "../../src/config/env.js";
 import assert from "node:assert/strict";
 import {
   app,
@@ -199,4 +203,50 @@ describe("properties and search", { skip }, () => {
     assert.ok([400, 404].includes(bad.status), `got ${bad.status}`);
     assert.equal(bad.body.status, "fail");
   });
+  it("does not leak uploaded files when the database write fails", async () => {
+    const host = makeAgent();
+    await signupUser(host, { name: "Host Leakproof" });
+
+    // the suite redirects uploads to tests/setup/tmp-uploads
+    const uploadDir = path.join(config.uploadsDir, "properties");
+    const before = new Set(existsSync(uploadDir) ? readdirSync(uploadDir) : []);
+
+    // Fail the save on purpose. Photos are written before the document
+    // is created, so without a rollback this leaves orphan files in
+    // storage on every failure (validation race, DB hiccup, outage).
+    const originalCreate = Property.create;
+    Property.create = async () => {
+      throw new Error("simulated database failure");
+    };
+
+    let response;
+    try {
+      response = await host
+        .post("/api/v1/rent/listing")
+        .field("propertyName", "Photos Without A Home")
+        .field(
+          "description",
+          "A perfectly normal description that passes every text rule but is paired with a database that refuses to save.",
+        )
+        .field("propertyType", "House")
+        .field("roomType", "Entire Home")
+        .field("maximumGuest", "2")
+        .field("price", "1200")
+        .field(
+          "address",
+          JSON.stringify({ area: "Anjuna", city: "Goa", state: "Goa", pincode: 403509 }),
+        )
+        .attach("images", Buffer.from("fake-image-bytes"), "photo.jpg")
+        .attach("images", Buffer.from("fake-image-bytes"), "photo-2.jpg");
+    } finally {
+      Property.create = originalCreate;
+    }
+
+    assert.ok(response.status >= 500, `expected a server error, got ${response.status}`);
+
+    const after = new Set(existsSync(uploadDir) ? readdirSync(uploadDir) : []);
+    const leaked = [...after].filter((name) => !before.has(name));
+    assert.deepEqual(leaked, [], `failed save left files behind: ${leaked.join(", ")}`);
+  });
+
 });

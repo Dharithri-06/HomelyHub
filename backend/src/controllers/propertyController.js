@@ -30,7 +30,7 @@ import { APIFeatures } from "../utils/APIFeatures.js";
 import { AppError } from "../utils/AppError.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import { deleteImage, storeImages, UPLOAD_LIMITS } from "../utils/storage.js";
-import { getBlockedRanges } from "../services/availability.js";
+import { getBlockedRanges, releaseExpiredHolds } from "../services/availability.js";
 import {
   optionalString,
   requireEnum,
@@ -199,6 +199,11 @@ export const getProperties = asyncHandler(async (req, res) => {
 export const getProperty = asyncHandler(async (req, res) => {
   const id = requireId(req.params.id, "property id");
 
+  // Clear abandoned holds first: the blocked dates below come from a
+  // denormalized list, so an expired hold would grey out calendar dates
+  // that are actually free.
+  await releaseExpiredHolds();
+
   const property = await Property.findById(id)
     .populate({ path: "userId", select: "name avatar createdAt" })
     .lean();
@@ -221,6 +226,7 @@ export const getProperty = asyncHandler(async (req, res) => {
 // 3. AVAILABILITY
 export const getAvailability = asyncHandler(async (req, res) => {
   const id = requireId(req.params.id, "property id");
+  await releaseExpiredHolds();
   const property = await Property.findById(id).select(
     "currentBookings isActive maximumGuest price",
   );
@@ -269,8 +275,6 @@ export const createProperty = asyncHandler(async (req, res) => {
 
   const payload = readPropertyPayload(body);
 
-  const storedImages = await storeImages(req.files || [], "properties");
-
   const suppliedImages = Array.isArray(body.images) ? body.images : [];
   const cleanedImages = suppliedImages
     .filter((image) => image && typeof image.url === "string" && image.url.trim())
@@ -279,20 +283,32 @@ export const createProperty = asyncHandler(async (req, res) => {
       url: image.url.trim(),
     }));
 
-  const images = [...storedImages, ...cleanedImages];
-
-  if (images.length === 0) {
+  // Refuse obviously invalid requests BEFORE writing any bytes:
+  // a rejected listing must not leave uploaded photos behind.
+  const uploadedCount = (req.files || []).length;
+  if (uploadedCount + cleanedImages.length === 0) {
     throw new AppError("Please upload at least one photo of your property", 400);
   }
-  if (images.length > 12) {
+  if (uploadedCount + cleanedImages.length > 12) {
     throw new AppError("A listing can have at most 12 photos", 400);
   }
 
-  const property = await Property.create({
-    ...payload,
-    images,
-    userId: req.user._id,
-  });
+  const storedImages = await storeImages(req.files || [], "properties");
+  const images = [...storedImages, ...cleanedImages];
+
+  let property;
+  try {
+    property = await Property.create({
+      ...payload,
+      images,
+      userId: req.user._id,
+    });
+  } catch (error) {
+    // The listing did not save, so the photos are orphans: remove
+    // them rather than leaking files into storage on every failure.
+    await Promise.allSettled(storedImages.map((image) => deleteImage(image)));
+    throw error;
+  }
 
   res.status(201).json({
     status: "success",

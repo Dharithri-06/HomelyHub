@@ -37,6 +37,8 @@ import {
   assertPropertyAvailable,
   calculatePrice,
   nightsBetween,
+  HOLD_MINUTES,
+  releaseExpiredHolds,
   syncPropertyAvailability,
   validateStayDates,
 } from "../services/availability.js";
@@ -50,8 +52,6 @@ import { requireId, requireNumber } from "../utils/validate.js";
 import { bookingConfirmationMailGenContent, sendMailSafely } from "../utils/mail.js";
 import { User } from "../models/userModel.js";
 import logger from "../utils/logger.js";
-
-const HOLD_MINUTES = 15;
 
 // Confirmed bookings that clash with these dates, excluding mine.
 const conflictingBooking = async (propertyId, from, to, exceptId) => {
@@ -75,19 +75,14 @@ export const createOrder = asyncHandler(async (req, res) => {
   const property = await assertBookableProperty(propertyId);
   const guests = assertGuestCapacity(property, req.body.guests);
 
+  // Abandoned checkouts must stop blocking the calendar. This runs
+  // BEFORE the availability check: releasing holds afterwards let a
+  // stale hold reject the next guest, and the sweep only touched this
+  // property so holds on other listings were never released at all.
+  await releaseExpiredHolds();
+
   // Another guest already owns these nights?
   await assertPropertyAvailable(property._id, from, to);
-
-  // Release holds that were never paid for and have expired.
-  await Booking.updateMany(
-    {
-      property: property._id,
-      status: "pending",
-      "payment.status": "pending",
-      createdAt: { $lt: new Date(Date.now() - HOLD_MINUTES * 60 * 1000) },
-    },
-    { $set: { status: "expired", "payment.status": "failed", "payment.failureReason": "Payment not completed in time" } },
-  );
 
   // The price always comes from the database.
   const amount = calculatePrice(property.price, nights);
