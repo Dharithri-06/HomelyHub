@@ -28,7 +28,7 @@ credential, and it never charges money.
 
 | Variable | Example |
 |---|---|
-| `MONGO_URI` | `mongodb+srv://user:pass@cluster0.ab1cd.mongodb.net/homelyhub?retryWrites=true&w=majority` |
+| `MONGO_URI` | `mongodb+srv://<user>:<password>@<cluster>.mongodb.net/homelyhub?retryWrites=true&w=majority` |
 
 ### Setup
 

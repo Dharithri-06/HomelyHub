@@ -1,5 +1,12 @@
 # HomelyHub — Final Independent Verification Report
 
+> **Updated for the v1.0.0-rc.1 release pass.** The original audit below is
+> preserved; the release pass added four defects (D-13 … D-16), all fixed with
+> tests proven to fail beforehand, plus a Playwright browser suite that is
+> written and discoverable but **cannot execute here** (browser download
+> blocked). See the release matrix at the end of this document for the current
+> per-area status.
+
 **Branch:** `arena/be4ac4e1-homelyhub` · **Date:** 2026-12-04
 **Scope:** full project, frontend + backend + integration, audited independently of the
 implementer's completion report.
@@ -160,3 +167,77 @@ sandbox preview host. It looked like a broken product while the product code was
 forced-failure injection); frontend functional correctness **high** (13 + 5 live-data
 renders, 6 interaction tests); visual/mobile **medium** (static and DOM-level only);
 external integrations **blocked** (credentials unavailable).
+
+---
+
+# Release pass — v1.0.0-rc.1 verification matrix
+
+Status categories: **VERIFIED** (evidence in this environment) ·
+**BLOCKED** (needs credentials or network I cannot reach) ·
+**NOT TESTED** (no attempt possible) · **FAILED**.
+
+## Security and correctness
+
+| Area | Status | Evidence |
+|---|---|---|
+| Email markup injection (D-13) | **VERIFIED** | 5/5 hostile payloads now `400`; email HTML shows `&lt;script&gt;`, no raw tag; 8 unit tests, 2 fail without the fix |
+| Hold-sweep lost update (D-14) | **VERIFIED** | Reproduced `confirmed/paid` → `expired/failed`, then fixed; 6 concurrency tests, failure message asserted without the guard |
+| Signature failure freezing dates (D-15) | **VERIFIED** | Path now expires the booking and re-syncs the calendar |
+| Orphaned `pending`+`failed` holds | **VERIFIED** | Sweep releases them; test fails without the branch |
+| Production seed guard (D-16) | **VERIFIED** | Exits `1` with an explicit message under `NODE_ENV=production` |
+| CORS fix does not weaken production | **VERIFIED** | Attacker origin → `403`, **zero** `Access-Control-Allow-Origin` headers, preflight `403`; allowed origin still gets the header; proxy exists only under `server:` so it cannot appear in a production build; the bundle calls relative `/api` |
+| Concurrency across instances | **VERIFIED** | Compare-and-set on state read; two simultaneous sweeps tested; a paid booking survives an in-flight write |
+| Payment retries | **VERIFIED** | Decline → `402`; retry declined → `409`; rebook released dates → `201` |
+| Duplicate confirmations | **VERIFIED** | Replay → `200` idempotent, no double confirm |
+| Delayed callbacks | **VERIFIED** | Late confirm on a live hold → `200`; on a cancelled booking → `409` |
+| Expired orders | **VERIFIED** | Verify a cancelled booking → `409` |
+| Cross-user payment confirmation | **VERIFIED** | `403` |
+| Real Razorpay charge | **BLOCKED** | No account/keys; checkout modal never rendered |
+| Payment webhooks | **NOT TESTED** | Not implemented (documented limitation) |
+
+## External integrations
+
+| Service | Status | Detail |
+|---|---|---|
+| MongoDB Atlas | **BLOCKED** | No cluster; SRV lookup and connect path are exercised by `check:integrations` but cannot reach Atlas |
+| Groq | **BLOCKED** | No key. Failure handling, day-count enforcement and honest `503` are VERIFIED against a mock server |
+| ImageKit | **BLOCKED** | No account. Local-disk upload → serve → delete is VERIFIED |
+| SMTP | **BLOCKED** | No account. JSON-transport capture and template escaping are VERIFIED |
+| Razorpay test mode | **BLOCKED** | No keys. Signature HMAC and the full simulated lifecycle are VERIFIED |
+| Integration self-check tooling | **VERIFIED** | Runs, reports honestly, masks credentials, exits non-zero on failure |
+
+## Browser workflows
+
+| Area | Status | Detail |
+|---|---|---|
+| Playwright suite authored | **VERIFIED** | 10 journeys × 2 projects; `playwright test --list` discovers 20 tests |
+| Playwright execution | **BLOCKED** | `npx playwright install chromium` fails: download blocked. Exact error captured |
+| Real-browser rendering / layout | **NOT TESTED** | No browser binary available |
+| jsdom render coverage | **VERIFIED** | 13 public + 5 authenticated pages, 0 console errors — this is **not** a substitute for real-browser verification |
+
+## Build and quality
+
+| Area | Status | Result |
+|---|---|---|
+| Backend tests | **VERIFIED** | 111/111 |
+| Frontend unit tests | **VERIFIED** | 4/4 |
+| End-to-end HTTP checks | **VERIFIED** | 8/8 (real server + real MongoDB) |
+| Lint | **VERIFIED** | 0 errors, 1 benign warning |
+| Production build | **VERIFIED** | 1,062 kB js (342 kB gzip) |
+| Root scripts (`setup`, `dev`, `test`, `verify`) | **VERIFIED** | `npm run dev` boots API + web; proxied API returns `200` |
+| Secret scan | **VERIFIED** | Clean; planted-key test confirms it detects and never prints values |
+| Production deployment | **NOT TESTED** | Nothing was deployed, by instruction |
+
+## Release readiness verdict
+
+**Ready as a release candidate; not verified for production traffic.**
+
+The code is in the best state it has been: every executable test passes, four
+additional defects were found and closed during this pass, and the remaining
+unknowns are all *environmental* rather than *code* — real provider
+credentials, a real browser, and a real host.
+
+To promote this to production, complete the four BLOCKED checks in
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) §7 on infrastructure with real
+credentials. Until then, the accurate description is **"stable release
+candidate, externally unverified."**

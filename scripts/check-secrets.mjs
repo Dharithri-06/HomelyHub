@@ -12,7 +12,13 @@ const PATTERNS = [
   { name: "Razorpay live key", re: /\brzp_live_[A-Za-z0-9]{10,}/ },
   { name: "Razorpay test key", re: /\brzp_test_[A-Za-z0-9]{10,}/ },
   { name: "Google API key", re: /\bAIza[0-9A-Za-z_-]{30,}/ },
-  { name: "MongoDB Atlas connection string", re: /mongodb\+srv:\/\/[^\s"']*:[^\s"'@]+@/ },
+  {
+    name: "MongoDB Atlas connection string",
+    // Any SRV URI with credentials is reported. Documentation that needs
+    // to show the shape writes it without a password, or the line is
+    // exempted by the placeholder check below.
+    re: /mongodb\+srv:\/\/[^\s"'/]+:[^\s"'@]+@/i,
+  },
   { name: "Private key block", re: /-----BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY-----/ },
   { name: "AWS access key id", re: /\bAKIA[0-9A-Z]{16}\b/ },
 ];
