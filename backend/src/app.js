@@ -20,6 +20,7 @@ import { bookingRouter } from "./routes/bookingRouter.js";
 import { tripRouter } from "./routes/tripRouter.js";
 import { describePaymentConfig } from "./services/payments.js";
 import { isAiConfigured } from "./ai/aiClient.js";
+import { AppError } from "./utils/AppError.js";
 
 const buildApp = () => {
   const app = express();
@@ -42,7 +43,10 @@ const buildApp = () => {
       origin(origin, callback) {
         if (!origin) return callback(null, true); // curl / tests / same-origin
         if (config.corsOrigins.includes(origin)) return callback(null, true);
-        return callback(new Error(`Origin ${origin} is not allowed by CORS`));
+        // A refused origin is a client error, not a server crash:
+        // a plain Error surfaced as a 500 and, outside production,
+        // echoed an internal stack trace back to the caller.
+        return callback(new AppError("This origin is not allowed to call the API", 403));
       },
       credentials: true,
       methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],

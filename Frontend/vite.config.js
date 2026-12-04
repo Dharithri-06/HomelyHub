@@ -10,6 +10,18 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const target = env.VITE_DEV_API_TARGET || "http://localhost:8080";
 
+  // The browser makes a SAME-ORIGIN request to this dev server, so the
+  // browser has already enforced origin rules before the proxy runs.
+  // Forwarding the browser's Origin header onward made the API's CORS
+  // allowlist reject the platform preview host on every call. The proxy
+  // is a trusted hop, so it drops the header instead of relaying a
+  // foreign origin to a service that was never asked by the browser.
+  const sameOriginHop = (proxy) => {
+    proxy.on("proxyReq", (proxyReq) => {
+      proxyReq.removeHeader("origin");
+    });
+  };
+
   return {
     plugins: [react()],
     server: {
@@ -23,11 +35,13 @@ export default defineConfig(({ mode }) => {
           target,
           changeOrigin: true,
           secure: false,
+          configure: sameOriginHop,
         },
         "/uploads": {
           target,
           changeOrigin: true,
           secure: false,
+          configure: sameOriginHop,
         },
       },
     },

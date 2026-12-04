@@ -1,4 +1,4 @@
-import test, { describe, before, after, beforeEach } from "node:test";
+import test, { describe, it, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import {
   bootDatabase,
@@ -232,5 +232,31 @@ describe("authentication API", { skip }, () => {
       .patch("/api/v1/rent/user/resetPassword/shorttoken")
       .send({ password: "brandnew1", passwordConfirm: "brandnew1" });
     assert.equal(response.status, 400);
+  });
+  it("refuses a foreign origin with a clean 403, not a 500", async () => {
+    // A CORS refusal used to be a plain Error, which the central handler
+    // reported as 500 and - outside production - echoed with a stack
+    // trace. It is a client error and must not leak internals.
+    const response = await makeAgent()
+      .get("/api/v1/rent/listing")
+      .set("Origin", "https://evil.example");
+
+    assert.equal(response.status, 403, JSON.stringify(response.body));
+    assert.equal(response.body.status, "fail");
+    assert.ok(!response.body.stack, "the response must not leak a stack trace");
+    assert.ok(
+      !/at .*\.js:\d+/.test(JSON.stringify(response.body)),
+      "the response must not contain internal file paths",
+    );
+  });
+
+  it("allows a configured origin and normal traffic without one", async () => {
+    const same = await makeAgent().get("/api/v1/rent/listing");
+    assert.equal(same.status, 200, "requests without an Origin must pass");
+
+    const configured = await makeAgent()
+      .get("/api/v1/rent/listing")
+      .set("Origin", "http://localhost:5173");
+    assert.equal(configured.status, 200, "the configured dev origin must pass");
   });
 });
