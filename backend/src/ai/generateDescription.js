@@ -1,65 +1,102 @@
-import groq from "./aiClient.js";
+// ------------------------------------------------------------
+//  generateDescription.js
+// ------------------------------------------------------------
+//  The host's own words in, a paragraph out. The prompt forbids
+//  inventing anything the host did not provide, and the response
+//  is validated before it is returned.
 
-const systemPrompt = `Your task is to generate an attractive, professional, natural-sounding property description based ONLY on the property information provided by the user.
+import { chatCompletion } from "./aiClient.js";
 
-Instructions:
+export const DESCRIPTION_SYSTEM_PROMPT = `You write property descriptions for HomelyHub, an Indian homestay marketplace.
 
-1. Generate a property description of AT LEAST 200 characters.
-2. Write the description using complete, grammatically correct sentences.
-3. Make it sound warm, welcoming, professional, and suitable for a vacation rental website.
-4. Naturally include important details such as:
-   - Property type
-   - Room type
-   - Number of guests
-   - Amenities
-   - Location
-   - Price, only when it makes sense
-   - Extra information provided by the host
-5. Do NOT simply list the information. Convert the details into attractive sentences.
-6. Do NOT invent amenities, facilities, views, nearby attractions, distances, or other information that was not provided.
-7. Avoid exaggerated claims such as "the best property in the city" unless explicitly provided.
-8. Make the description useful for a traveler deciding whether to book the property.
-9. Keep the language simple and easy to understand.
-10. The description should feel unique and natural rather than like a template.
-11. Do not use emojis.
-12. Do not use headings, bullet points, or labels.
-13. Return ONLY the final property description.
-14. The description must be 3 to 4 sentences long.
-15. Mention the location naturally; do not repeat the full postal address.`;
+Write ONE paragraph of 3 to 4 complete sentences using ONLY the facts in the property details you are given.
+
+Hard rules:
+- Never mention an amenity, room, view, distance, landmark, neighbourhood, transport option or discount that is not in the details.
+- Never invent or round the price. Only mention the price if it is given.
+- No headings, no bullet points, no labels, no emojis, no quotation marks around the whole answer.
+- Do not say "the best property in the city" or make unverifiable claims.
+- Do not repeat the full postal address; mention the area and city naturally.
+- Warm, plain, professional English. Do not start every sentence with "This".
+- Return the description text only.`;
 
 const listAmenities = (amenities) => {
-  if (!amenities || amenities.length === 0) return "Not provided";
-  return amenities.map((item) => item.name || item).join(", ");
+  if (!Array.isArray(amenities) || amenities.length === 0) return "None listed";
+  return amenities
+    .map((item) => (typeof item === "string" ? item : item?.name))
+    .filter(Boolean)
+    .join(", ");
 };
 
 const readAddress = (address) => {
-  if (!address) return "Not provided";
+  if (!address || typeof address !== "object") return "Not provided";
   return [address.area, address.city, address.state, address.pincode]
     .filter(Boolean)
     .join(", ");
 };
 
-const generateDescription = async (property) => {
-  const propertyInfo = `- Property Name: ${property.propertyName}
-- Extra Information: ${property.extraInfo || "Not provided"}
-- Property Type: ${property.propertyType}
-- Room Type: ${property.roomType}
-- Maximum Guests: ${property.maximumGuest}
-- Amenities: ${listAmenities(property.amenities)}
-- Price per Night: ${property.price}
-- Address: ${readAddress(property.address)}`;
+// Turns the request body into a compact fact sheet. Undefined
+// values are dropped so the model cannot latch onto "undefined".
+export const buildPropertyFacts = (body = {}) => {
+  const facts = {
+    "Property name": body.propertyName || body.name,
+    "Property type": body.propertyType,
+    "Room type": body.roomType,
+    "Maximum guests": body.maximumGuest,
+    Amenities: listAmenities(body.amenities),
+    "Price per night (INR)": body.price,
+    Address: readAddress(body.address),
+    "Host notes": body.extraInfo,
+  };
 
-  const completion = await groq.chat.completions.create({
-    model: "openai/gpt-oss-120b",
-    max_tokens: 500,
+  return Object.entries(facts)
+    .filter(([, value]) => value !== undefined && value !== null && value !== "")
+    .map(([label, value]) => `- ${label}: ${value}`)
+    .join("\n");
+};
+
+// Basic sanity checks on whatever the model hands back.
+export const validateDescription = (text) => {
+  if (typeof text !== "string") return null;
+  // models like to wrap the answer in quotes - strip them once,
+  // after trimming the surrounding whitespace
+  const cleaned = text
+    .replace(/\r/g, "")
+    .trim()
+    .replace(/^["'`\s]+|["'`\s]+$/g, "")
+    .trim();
+
+  // 3-4 useful sentences are ~100+ characters; anything shorter is
+  // not a usable description.
+  if (cleaned.length < 100) return null;
+  if (cleaned.length > 2000) return cleaned.slice(0, 2000);
+  if (/^[\s#*\-•]/.test(cleaned)) return null; // headings / bullets
+  return cleaned;
+};
+
+export const generateDescription = async (property) => {
+  const facts = buildPropertyFacts(property);
+  if (!facts) {
+    const error = new Error("No property details were provided");
+    error.code = "AI_BAD_INPUT";
+    throw error;
+  }
+
+  const content = await chatCompletion({
+    maxTokens: 500,
     messages: [
-
-      { role: "system", content: systemPrompt },
-      { role: "user", content: propertyInfo },
+      { role: "system", content: DESCRIPTION_SYSTEM_PROMPT },
+      { role: "user", content: `Property details:\n${facts}` },
     ],
   });
 
-  return completion.choices[0].message.content.trim();
+  const description = validateDescription(content);
+  if (!description) {
+    const error = new Error("The AI reply did not look like a usable description");
+    error.code = "AI_BAD_OUTPUT";
+    throw error;
+  }
+  return description;
 };
 
-export { generateDescription };
+export default generateDescription;

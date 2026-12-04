@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
-import { updatePassword } from "../../store/User/user-action";
 import toast from "react-hot-toast";
+import { updatePassword } from "../../store/User/user-action";
 import { userActions } from "../../store/User/user-slice";
+import "../../css/Common.css";
 
 const UpdatePassword = () => {
   const dispatch = useDispatch();
@@ -11,84 +12,87 @@ const UpdatePassword = () => {
   const [passwordCurrent, setPasswordCurrent] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const { errors, success } = useSelector((state) => state.user);
-
-  const submitHandler = (e) => {
-    e.preventDefault();
-    if (password !== passwordConfirm) {
-      toast.error("Password does not matched");
-      return false;
-    } else {
-      console.log({ passwordCurrent, password, passwordConfirm });
-
-      dispatch(updatePassword({ passwordCurrent, password, passwordConfirm }));
-    }
-  };
 
   useEffect(() => {
     if (errors) {
       toast.error(errors);
       dispatch(userActions.clearErrors());
     } else if (success) {
-      toast.success("Password update successfully");
-      navigate("/profile");
+      toast.success("Password updated");
       dispatch(userActions.getPasswordSuccess(false));
+      navigate("/profile");
     }
   }, [errors, dispatch, navigate, success]);
 
+  const submitHandler = async (event) => {
+    event.preventDefault();
+    if (password.length < 6) {
+      toast.error("New password must be at least 6 characters");
+      return;
+    }
+    if (password !== passwordConfirm) {
+      toast.error("Passwords do not match");
+      return;
+    }
+    setSubmitting(true);
+    const result = await dispatch(
+      updatePassword({ passwordCurrent, password, passwordConfirm }),
+    );
+    setSubmitting(false);
+    if (!result.ok) toast.error(result.message);
+  };
+
   return (
-    <>
+    <div className="row wrapper">
+      <form className="col-11 col-md-8 col-lg-5 updateprofile" onSubmit={submitHandler}>
+        <h1 className="password_title">Update password</h1>
 
-      <div className="row wrapper">
-        <div className="col-10 col-lg-5 updateprofile">
-          <form onSubmit={submitHandler}>
-            <h1 className="password_title">Update Password</h1>
-            <div className="form-group">
-              <label htmlFor="passwordCurrent_field">Current Password</label>
-              <input
-                type="password"
-                id="old_password_field"
-                className="form-control"
-                value={passwordCurrent}
-                onChange={(e) => setPasswordCurrent(e.target.value)}
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="new_password_field">New Password</label>
-              <input
-                type="password"
-                id="new_password_field"
-                className="form-control"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="new_password_confirm_field">
-                New Password Confirm
-              </label>
-              <input
-                type="password"
-                id="new_password_confirm_field"
-                className="form-control"
-                value={passwordConfirm}
-                onChange={(e) => setPasswordConfirm(e.target.value)}
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="btn-block py-3 password-btn"
-
-            >
-              Update Password
-            </button>
-          </form>
+        <div className="form-group">
+          <label htmlFor="passwordCurrent_field">Current password</label>
+          <input
+            type="password"
+            id="passwordCurrent_field"
+            className="form-control"
+            autoComplete="current-password"
+            value={passwordCurrent}
+            onChange={(event) => setPasswordCurrent(event.target.value)}
+            required
+          />
         </div>
-      </div>
-    </>
+
+        <div className="form-group">
+          <label htmlFor="new_password_field">New password</label>
+          <input
+            type="password"
+            id="new_password_field"
+            className="form-control"
+            autoComplete="new-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            required
+          />
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="new_password_confirm_field">Confirm new password</label>
+          <input
+            type="password"
+            id="new_password_confirm_field"
+            className="form-control"
+            autoComplete="new-password"
+            value={passwordConfirm}
+            onChange={(event) => setPasswordConfirm(event.target.value)}
+            required
+          />
+        </div>
+
+        <button type="submit" className="btn-block py-3 password-btn" disabled={submitting}>
+          {submitting ? "Updating…" : "Update password"}
+        </button>
+      </form>
+    </div>
   );
 };
 

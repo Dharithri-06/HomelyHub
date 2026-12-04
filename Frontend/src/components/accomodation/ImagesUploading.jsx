@@ -1,97 +1,139 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
+import PropTypes from "prop-types";
 import { Trash2 } from "lucide-react";
+import toast from "react-hot-toast";
+import { axiosInstance, readError } from "../../utils/axios";
+import { ImageWithFallback } from "../common/States";
 
-const ImagesUploading = ({ field }) => {
-  const [imageInput, setImageInput] = useState("");
+const MAX_MB = 5;
+const ALLOWED = ["image/jpeg", "image/png", "image/webp"];
 
-  const handleImageInputChange = (event) => {
-    setImageInput(event.target.value);
-  };
+// Uploads real files to POST /listing/:id/images (multipart).
+// The old version converted photos to base64 strings in the form,
+// which produced multi-megabyte JSON bodies - this streams the
+// files to the server instead, with client-side size/type checks
+// that the server repeats.
+const ImagesUploading = ({ field, propertyId }) => {
+  const inputRef = useRef(null);
+  const [uploading, setUploading] = useState(false);
+  const images = field.state.value || [];
 
-  const handleFileChange = (event) => {
-    const file = event.target.files[0];
+  const handleFiles = async (fileList) => {
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
 
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const newImage = {
-          public_id: `file_${Date.now()}`,
-          url: e.target.result,
-        };
-        field.handleChange([...field.state.value, newImage]);
-      };
-      reader.readAsDataURL(file);
+    const invalidType = files.find((file) => !ALLOWED.includes(file.type));
+    if (invalidType) {
+      toast.error("Only JPEG, PNG or WebP images are allowed");
+      return;
+    }
+    const tooBig = files.find((file) => file.size > MAX_MB * 1024 * 1024);
+    if (tooBig) {
+      toast.error(`Each image must be ${MAX_MB} MB or smaller`);
+      return;
+    }
+    if (images.length + files.length > 12) {
+      toast.error("A listing can have at most 12 photos");
+      return;
+    }
+
+    if (!propertyId) {
+      // The listing does not exist yet: keep the files in memory
+      // and upload them right after the listing is created.
+      const previews = await Promise.all(
+        files.map(
+          (file) =>
+            new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () =>
+                resolve({ url: reader.result, file, pending: true, public_id: undefined });
+              reader.readAsDataURL(file);
+            }),
+        ),
+      );
+      field.handleChange([...images, ...previews]);
+      return;
+    }
+
+    setUploading(true);
+    const formData = new FormData();
+    files.forEach((file) => formData.append("images", file));
+
+    try {
+      const { data } = await axiosInstance.post(
+        `/v1/rent/listing/${propertyId}/images`,
+        formData,
+        { headers: { "Content-Type": "multipart/form-data" } },
+      );
+      field.handleChange(data.data.images.map((image) => ({ ...image })));
+      toast.success("Photos uploaded");
+    } catch (error) {
+      toast.error(readError(error, "Upload failed").message);
+    } finally {
+      setUploading(false);
+      if (inputRef.current) inputRef.current.value = "";
     }
   };
 
-  const handleAddImage = () => {
-    if (imageInput) {
-      const newImage = {
-        public_id: `url_${Date.now()}`,
-        url: imageInput,
-      };
-      field.handleChange([...field.state.value, newImage]);
-      setImageInput("");
-    }
-  };
-
-  const handleDeleteImage = (index) => {
-    const updatedImages = [...field.state.value];
-    updatedImages.splice(index, 1);
-    field.handleChange(updatedImages);
+  const removeAt = (index) => {
+    const next = [...images];
+    next.splice(index, 1);
+    field.handleChange(next);
   };
 
   return (
     <div className="photos-container">
-      <h4 className="photos-header">Photos</h4>
-      <label className="form-labels">More = Better</label>
-
-      <div className="image-link-container">
-        <input
-          className="image-link"
-          type="text"
-          placeholder="Add using link /.jpg"
-          onChange={handleImageInputChange}
-          value={imageInput}
-        />
-        <button className="add-button" type="button" onClick={handleAddImage}>
-          Add
-        </button>
-      </div>
+      <p className="form-labels">
+        Add at least one photo. Clear, well-lit pictures get more bookings.
+      </p>
 
       <div className="image-list-container">
-        {field.state.value.map((imageObj, index) => (
-          <div key={index} className="image-preview-box">
-            <img
-              alt={`Image-${index}`}
-              src={imageObj.url}
+        {images.map((image, index) => (
+          <div key={image.url.slice(-40) + index} className="image-preview-box">
+            <ImageWithFallback
+              src={image.url}
+              alt={`Photo ${index + 1}`}
               className="preview-image"
-              height="200px"
-              width="200px"
             />
             <button
               type="button"
-              onClick={() => handleDeleteImage(index)}
+              onClick={() => removeAt(index)}
               className="delete-btn"
+              aria-label={`Remove photo ${index + 1}`}
             >
-              <Trash2 />
+              <Trash2 size={16} />
             </button>
           </div>
         ))}
 
-        <label className="upload">
+        <label className={`upload${uploading ? " disabled" : ""}`}>
           <input
+            ref={inputRef}
             type="file"
-            accept="image/jpeg"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
             className="hidden"
-            onChange={handleFileChange}
+            disabled={uploading}
+            onChange={(event) => handleFiles(event.target.files)}
           />
           <span className="material-symbols-outlined">upload</span>
-          Upload Photo
+          {uploading ? "Uploading…" : "Upload photos"}
         </label>
       </div>
+
+      <p className="upload-hint">
+        {images.length}/12 photos · JPEG, PNG or WebP · max {MAX_MB} MB each
+        {!propertyId && images.length > 0
+          ? " · uploaded when you publish"
+          : ""}
+      </p>
     </div>
   );
+};
+
+ImagesUploading.propTypes = {
+  field: PropTypes.object.isRequired,
+  propertyId: PropTypes.string,
 };
 
 export default ImagesUploading;

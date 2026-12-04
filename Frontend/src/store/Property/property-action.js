@@ -1,48 +1,40 @@
-import {propertyAction} from "./property-slice";
-import { axiosInstance } from "../../utils/axios";
+import { propertyAction } from "./property-slice";
+import { axiosInstance, readError } from "../../utils/axios";
 
+// GET /listing with whatever the current search state holds.
+export const getAllProperties = () => async (dispatch, getState) => {
+  try {
+    dispatch(propertyAction.getRequest());
+    const { searchParams } = getState().properties;
 
-// get all properties
-//1. start api req
-//2. Tell redux loading started
-//3. Get search parameters
-//4. call backend api
-//5. Wait for resposne
-//6. Get property data
-//7. Send data to Redux store
-//8. If error => send error to redux
+    const { data } = await axiosInstance.get("/v1/rent/listing", {
+      params: searchParams,
+    });
 
-//dispatch  => SEND to Redux
-// getState => GET from Redux
+    dispatch(propertyAction.getProperties(data));
+    return { ok: true };
+  } catch (error) {
+    const { message } = readError(error, "Could not load properties");
+    dispatch(propertyAction.getErrors(message));
+    return { ok: false, message };
+  }
+};
 
-export const getAllProperties =() => async(dispatch, getState) =>{
-    try{
-     console.log("API call started");
+// Replace the whole search state (search bar / filter / reset).
+export const setSearchParams = (params) => async (dispatch) => {
+  dispatch(propertyAction.updateSearchParams(params));
+  return dispatch(getAllProperties());
+};
 
-     dispatch(propertyAction.getRequest())
+// Change one page of results.
+export const goToPage = (page) => async (dispatch, getState) => {
+  const { searchParams } = getState().properties;
+  dispatch(propertyAction.updateSearchParams({ ...searchParams, page }));
+  return dispatch(getAllProperties());
+};
 
-   const {searchParams} = getState().properties
-  
-
-    console.log(searchParams)
-    
-
-     const response = await axiosInstance.get(`/v1/rent/listing`,{
-        params:{...searchParams}
-     })
-
-  
-
-     if(!response){
-        throw new Error("Could not fetch any properties")
-     }
-     
-     const {data} = response;
-     console.log(data);
-
-     dispatch(propertyAction.getProperties(data))
-
-    }catch(error){
-       dispatch(propertyAction.getErrors(error.message))
-    }
-}
+// Clear every filter and reload page 1.
+export const resetSearch = () => async (dispatch) => {
+  dispatch(propertyAction.updateSearchParams({}));
+  return dispatch(getAllProperties());
+};

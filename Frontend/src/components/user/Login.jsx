@@ -1,89 +1,94 @@
-import React, { Fragment, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import "../../css/Login.css";
+import "../../css/Common.css";
 import toast from "react-hot-toast";
-import LoadingSpinner from "../LoadingSpinner";
-
-import {useDispatch, useSelector} from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import { getLogin } from "../../store/User/user-action";
 import { userActions } from "../../store/User/user-slice";
 
 const Login = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
-  
+  const location = useLocation();
   const dispatch = useDispatch();
 
-  const { isAuthenticated, errors, loading} = useSelector((state) => state.user);
+  const { isAuthenticated, errors } = useSelector((state) => state.user);
+  const redirectTo = location.state?.from || "/";
 
-  const submitHandler =(e) =>{
-    e.preventDefault();
-    dispatch(getLogin({email,password}))
-  }
-
- useEffect(()=>{
-    if(errors && errors.length>0){
+  useEffect(() => {
+    if (errors) {
       toast.error(errors);
-      dispatch(userActions.clearErrors())
-    } else if(isAuthenticated){
-      navigate("/");
-      toast.success("User logged in successfully")
+      dispatch(userActions.clearErrors());
     }
-  },[isAuthenticated,errors,navigate])
+  }, [errors, dispatch]);
 
+  useEffect(() => {
+    if (isAuthenticated) {
+      toast.success("Welcome back");
+      navigate(redirectTo, { replace: true });
+    }
+  }, [isAuthenticated, navigate, redirectTo]);
 
+  const submitHandler = async (event) => {
+    event.preventDefault();
+    if (!email || !password) {
+      toast.error("Enter your email and password");
+      return;
+    }
+    setSubmitting(true);
+    const result = await dispatch(getLogin({ email: email.trim(), password }));
+    setSubmitting(false);
+    if (!result.ok) toast.error(result.message);
+  };
 
   return (
-    <Fragment>
-      <div className="row wrapper">
-        {loading && <LoadingSpinner />}
-        {!loading && (
-          <div className="col-10 col-lg-5">
-            <form onSubmit={submitHandler}>
-              <h1 className="mb-3">Login</h1>
-              <div className="form-group">
-                <label htmlFor="email_field">Email</label>
-                <input
-                  type="email"
-                  id="email_field"
-                  className="form-control"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </div>
+    <div className="row wrapper">
+      <form className="col-11 col-md-8 col-lg-5 auth-card" onSubmit={submitHandler}>
+        <h1 className="mb-3">Login</h1>
+        <p className="auth-sub">Good to see you again.</p>
 
-              <div className="form-group">
-                <label htmlFor="password_field">Password</label>
-                <input
-                  type="password"
-                  id="password_field"
-                  className="form-control"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </div>
+        <div className="form-group">
+          <label htmlFor="email_field">Email</label>
+          <input
+            type="email"
+            id="email_field"
+            className="form-control"
+            autoComplete="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            required
+          />
+        </div>
 
-              <Link to="/user/forgotPassword" className="float-right mb-4">
-                Forgot Password?
-              </Link>
+        <div className="form-group">
+          <label htmlFor="password_field">Password</label>
+          <input
+            type="password"
+            id="password_field"
+            className="form-control"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            required
+          />
+        </div>
 
-              <button
-                id="login_button"
-                type="submit"
-                className="loginbutton btn-block py-3"
-              >
-                LOGIN
-              </button>
+        <Link to="/user/forgotPassword" className="float-right mb-4">
+          Forgot password?
+        </Link>
 
-              <Link to="/signup" className="float-right mt-3">
-                New User?
-              </Link>
-            </form>
-          </div>
-        )}
-      </div>
-    </Fragment>
+        <button type="submit" className="loginbutton btn-block py-3" disabled={submitting}>
+          {submitting ? "Signing in…" : "LOGIN"}
+        </button>
+
+        <p className="auth-switch">
+          New to HomelyHub? <Link to="/signup">Create an account</Link>
+        </p>
+      </form>
+    </div>
   );
 };
 

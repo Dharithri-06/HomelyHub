@@ -4,7 +4,11 @@ import {
   Routes,
   Route,
   Navigate,
+  useLocation,
 } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
+import { useEffect } from "react";
+import { Toaster } from "react-hot-toast";
 
 import PropertyList from "./components/home/PropertyList";
 import PropertyListing from "./components/propertyListing/PropertyListing";
@@ -16,8 +20,6 @@ import Profile from "./components/user/Profile";
 import EditProfile from "./components/user/EditProfile";
 import MyBookings from "./components/myBookings/MyBookings";
 import BookingDetails from "./components/myBookings/BookingDetails";
-import { useState } from "react";
-import { Toaster } from "react-hot-toast";
 import AccomodationForm from "./components/accomodation/AccomodationForm";
 import ForgetPassword from "./components/user/ForgetPassword";
 import ResetPassword from "./components/user/ResetPassword";
@@ -25,73 +27,124 @@ import UpdatePassword from "./components/user/UpdatePassword";
 import Payment from "./components/payment/Payment";
 import NotFound from "./components/NotFound";
 import AiTripPlanner from "./components/aiTripPlanner/AiTripPlanner";
+import ProtectedRoute from "./components/common/ProtectedRoute";
 
-import { useDispatch, useSelector } from "react-redux";
-import { useEffect } from "react";
-import { userActions } from "./store/User/user-slice";
-import {currentUser} from "./store/User/user-action"
+import { currentUser } from "./store/User/user-action";
+
+// Scrolls to the top on every navigation (React Router keeps the
+// previous scroll position otherwise).
+const ScrollToTop = () => {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [pathname]);
+  return null;
+};
 
 function App() {
-
   const dispatch = useDispatch();
-  const {errors,user} = useSelector((state)=>state.user);
+  const { isAuthenticated } = useSelector((state) => state.user);
 
-  useEffect(()=>{
-    if(errors){
-      dispatch(userActions.clearErrors())
-    }
-  },[errors, dispatch]);
-
-
-  useEffect(()=>{
+  // One call on boot decides whether the cookie session is valid.
+  useEffect(() => {
     dispatch(currentUser());
-  },[dispatch]);
-
+  }, [dispatch]);
 
   return (
     <div className="App">
-      <Toaster position="bottom-center" reverseOrder={false} />
+      <Toaster position="bottom-center" />
       <Router>
+        <ScrollToTop />
         <Routes>
           <Route path="/" element={<Main />}>
             <Route index element={<PropertyList />} />
             <Route path="propertylist/:id" element={<PropertyListing />} />
 
-            <Route path="login" element={<Login />} />
-            <Route path="signup" element={<Signup />} />
-            <Route path="profile" element={<Profile />} />
             <Route
-              path="editprofile"
-              element={user ? <EditProfile /> : <Navigate to="/login" />}
+              path="login"
+              element={isAuthenticated ? <Navigate to="/" replace /> : <Login />}
             />
+            <Route
+              path="signup"
+              element={isAuthenticated ? <Navigate to="/" replace /> : <Signup />}
+            />
+            <Route path="user/forgotPassword" element={<ForgetPassword />} />
+            <Route path="user/resetPassword/:token" element={<ResetPassword />} />
 
             <Route path="ai-trip-planner" element={<AiTripPlanner />} />
 
-            <Route path="accomodation" element={<Accomodation />} />
-            <Route path="accomodationform" element={<AccomodationForm />} />
-
-            <Route path="user/forgotPassword" element={<ForgetPassword />} />
             <Route
-              path="user/resetPassword/:token"
-              element={<ResetPassword />}
+              path="profile"
+              element={
+                <ProtectedRoute>
+                  <Profile />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="editprofile"
+              element={
+                <ProtectedRoute>
+                  <EditProfile />
+                </ProtectedRoute>
+              }
             />
             <Route
               path="user/updatepassword"
-              element={user ? <UpdatePassword /> : <Navigate to="/login" />}
+              element={
+                <ProtectedRoute>
+                  <UpdatePassword />
+                </ProtectedRoute>
+              }
             />
-
             <Route
               path="user/mybookings"
-              element={user ? <MyBookings /> : <Navigate to="/login" />}
+              element={
+                <ProtectedRoute>
+                  <MyBookings />
+                </ProtectedRoute>
+              }
             />
             <Route
               path="user/mybookings/:bookingId"
-              element={user ? <BookingDetails /> : <Navigate to="/login" />}
+              element={
+                <ProtectedRoute>
+                  <BookingDetails />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="payment/:propertyId"
+              element={
+                <ProtectedRoute>
+                  <Payment />
+                </ProtectedRoute>
+              }
             />
 
             <Route
-              path="payment/:propertyId"
-              element={user ? <Payment /> : <Navigate to="/login" />}
+              path="accomodation"
+              element={
+                <ProtectedRoute>
+                  <Accomodation />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="accomodationform"
+              element={
+                <ProtectedRoute>
+                  <AccomodationForm />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="accomodationform/:id"
+              element={
+                <ProtectedRoute>
+                  <AccomodationForm />
+                </ProtectedRoute>
+              }
             />
 
             <Route path="*" element={<NotFound />} />

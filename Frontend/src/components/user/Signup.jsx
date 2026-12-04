@@ -1,16 +1,17 @@
-import React, { Fragment, useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import "../../css/Login.css";
-import {useDispatch, useSelector} from "react-redux"
-import {getSignup} from "../../store/User/user-action"
+import "../../css/Common.css";
+import { useDispatch, useSelector } from "react-redux";
+import { getSignup } from "../../store/User/user-action";
 import { userActions } from "../../store/User/user-slice";
 
 const Signup = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
-
-  const { isAuthenticated, errors} = useSelector((state)=> state.user);
+  const { isAuthenticated, errors } = useSelector((state) => state.user);
+  const [submitting, setSubmitting] = useState(false);
 
   const [user, setUser] = useState({
     name: "",
@@ -22,110 +23,148 @@ const Signup = () => {
 
   const { name, email, password, passwordConfirm, phoneNumber } = user;
 
-  const submitHandler = (e) => {
-    e.preventDefault();
+  useEffect(() => {
+    if (errors) {
+      toast.error(errors);
+      dispatch(userActions.clearErrors());
+    }
+  }, [errors, dispatch]);
 
+  useEffect(() => {
+    if (isAuthenticated) {
+      toast.success("Account created - welcome to HomelyHub");
+      navigate("/");
+    }
+  }, [isAuthenticated, navigate]);
+
+  const onChange = (event) => {
+    setUser({ ...user, [event.target.name]: event.target.value });
+  };
+
+  const submitHandler = async (event) => {
+    event.preventDefault();
+
+    if (!name.trim() || name.trim().length < 2) {
+      toast.error("Please enter your name");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      toast.error("Please enter a valid email address");
+      return;
+    }
+    if (password.length < 6) {
+      toast.error("Password must be at least 6 characters");
+      return;
+    }
     if (password !== passwordConfirm) {
       toast.error("Passwords do not match");
       return;
     }
-    dispatch(getSignup(user))
-    console.log(user);
-  };
-  const onChange = (e) => {
-    setUser({ ...user, [e.target.name]: e.target.value });
-  };
-
-
-  useEffect(()=>{
-    if(errors && errors.length>0){
-      toast.error(errors);
-      dispatch(userActions.clearErrors())
-    } else if(isAuthenticated){
-      navigate("/");
-      toast.success("User logged in successfully")
+    if (!/^[0-9+\-\s]{7,16}$/.test(phoneNumber)) {
+      toast.error("Please enter a valid phone number");
+      return;
     }
-  },[isAuthenticated,errors,navigate])
 
+    setSubmitting(true);
+    const payload = {
+      name: name.trim(),
+      email: email.trim().toLowerCase(),
+      password,
+      passwordConfirm,
+      phoneNumber: phoneNumber.trim(),
+    };
+    const result = await dispatch(getSignup(payload));
+    setSubmitting(false);
+    if (!result.ok) toast.error(result.message);
+  };
 
   return (
-    <Fragment>
-      <div className="row wrapper ">
-        <form
-          onSubmit={submitHandler}
-          encType="multipart/form-data"
-          className="col-10 col-lg-5"
-        >
-          <h1 className="mb-3">Register</h1>
-          <div className="form-group">
-            <label htmlFor="name_field">Name</label>
-            <input
-              type="text"
-              id="name_field"
-              className="form-control"
-              name="name"
-              value={name}
-              onChange={onChange}
-            />
-          </div>
+    <div className="row wrapper">
+      <form className="col-11 col-md-8 col-lg-5 auth-card" onSubmit={submitHandler}>
+        <h1 className="mb-3">Create account</h1>
+        <p className="auth-sub">Book stays or host your own place.</p>
 
-          <div className="form-group">
-            <label htmlFor="email_field">Email</label>
-            <input
-              type="email"
-              id="email_field"
-              className="form-control"
-              name="email"
-              value={email}
-              onChange={onChange}
-            />
-          </div>
+        <div className="form-group">
+          <label htmlFor="name_field">Name</label>
+          <input
+            type="text"
+            id="name_field"
+            className="form-control"
+            name="name"
+            autoComplete="name"
+            maxLength={50}
+            value={name}
+            onChange={onChange}
+            required
+          />
+        </div>
 
-          <div className="form-group">
-            <label htmlFor="password_field">Password</label>
-            <input
-              type="password"
-              id="password_field"
-              className="form-control"
-              name="password"
-              value={password}
-              onChange={onChange}
-            />
-          </div>
+        <div className="form-group">
+          <label htmlFor="email_field">Email</label>
+          <input
+            type="email"
+            id="email_field"
+            className="form-control"
+            name="email"
+            autoComplete="email"
+            value={email}
+            onChange={onChange}
+            required
+          />
+        </div>
 
-          <div className="form-group">
-            <label htmlFor="passwordConfirm_field">Confirm Password</label>
-            <input
-              type="password"
-              id="passwordConfirm_field"
-              className="form-control"
-              name="passwordConfirm"
-              value={passwordConfirm}
-              onChange={onChange}
-            />
-          </div>
-          <div className="form-group">
-            <label htmlFor="phoneNumber_field">Phone Number</label>
-            <input
-              type="text"
-              id="phoneNumber_field"
-              className="form-control"
-              name="phoneNumber"
-              value={phoneNumber}
-              onChange={onChange}
-            />
-          </div>
+        <div className="form-group">
+          <label htmlFor="phoneNumber_field">Phone number</label>
+          <input
+            type="tel"
+            id="phoneNumber_field"
+            className="form-control"
+            name="phoneNumber"
+            autoComplete="tel"
+            value={phoneNumber}
+            onChange={onChange}
+            required
+          />
+        </div>
 
-          <button
-            id="register_button"
-            type="submit"
-            className="loginbutton btn-block py-3"
-          >
-            REGISTER
-          </button>
-        </form>
-      </div>
-    </Fragment>
+        <div className="form-group">
+          <label htmlFor="password_field">Password</label>
+          <input
+            type="password"
+            id="password_field"
+            className="form-control"
+            name="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={onChange}
+            required
+          />
+          <small className="form-hint">At least 6 characters</small>
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="passwordConfirm_field">Confirm password</label>
+          <input
+            type="password"
+            id="passwordConfirm_field"
+            className="form-control"
+            name="passwordConfirm"
+            autoComplete="new-password"
+            value={passwordConfirm}
+            onChange={onChange}
+            required
+          />
+        </div>
+
+        <button type="submit" className="loginbutton btn-block py-3" disabled={submitting}>
+          {submitting ? "Creating account…" : "REGISTER"}
+        </button>
+
+        <p className="auth-switch">
+          Already have an account? <Link to="/login">Login</Link>
+        </p>
+      </form>
+    </div>
   );
 };
 

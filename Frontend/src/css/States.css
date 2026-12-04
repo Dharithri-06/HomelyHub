@@ -1,0 +1,152 @@
+/* Shared UI states: skeletons, empty and error boxes, badges, base
+   buttons - imported by components/common/States.jsx and by pages. */
+
+:root {
+  --hh-green: #0e8b53;
+  --hh-green-dark: #0a6b3f;
+  --hh-ink: #222b33;
+  --hh-muted: #5c6b73;
+  --hh-line: #e3e8e6;
+  --hh-bg-soft: #f6f8f7;
+  --hh-danger: #c0392b;
+  --hh-radius: 12px;
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #eef1f0 25%, #f7f9f8 37%, #eef1f0 63%);
+  background-size: 400% 100%;
+  animation: skeleton-shimmer 1.4s ease infinite;
+  border-radius: 8px;
+}
+@keyframes skeleton-shimmer {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
+}
+.skeleton-card {
+  border-radius: var(--hh-radius);
+  padding: 0 0 1rem;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
+}
+.skeleton-img { height: 200px; border-radius: 0; margin-bottom: 1rem; }
+.skeleton-line { height: 14px; margin: 0.6rem 1rem; }
+.skeleton-line.wide { width: 70%; }
+.skeleton-line.short { width: 40%; }
+.detail-skeleton { padding: 2rem 1.5rem; max-width: 1100px; margin: 0 auto; }
+.skeleton-title { height: 32px; width: 45%; margin-bottom: 1.5rem; }
+.skeleton-hero { height: 340px; border-radius: var(--hh-radius); margin-bottom: 1.5rem; }
+.detail-skeleton-row { display: flex; gap: 1.5rem; }
+.skeleton-block { height: 220px; flex: 1; }
+.skeleton-block.small { flex: 0 0 340px; }
+
+.state-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.5rem;
+  padding: 3rem 1.5rem;
+  margin: 2rem auto;
+  max-width: 560px;
+  border: 1px dashed var(--hh-line);
+  border-radius: var(--hh-radius);
+  background: var(--hh-bg-soft);
+  color: var(--hh-ink);
+}
+.state-box h3 { font-size: 1.15rem; margin: 0; font-weight: 600; }
+.state-box p { margin: 0; color: var(--hh-muted); font-size: 0.95rem; line-height: 1.5; }
+.state-icon { font-size: 2.5rem; color: var(--hh-green); }
+.state-error { border-color: #f3d3ce; background: #fdf5f4; }
+.state-error .state-icon { color: var(--hh-danger); }
+.state-retry {
+  margin-top: 0.75rem;
+  border: none;
+  background: var(--hh-green);
+  color: #fff;
+  padding: 0.6rem 1.4rem;
+  border-radius: 999px;
+  cursor: pointer;
+  font-weight: 500;
+}
+.state-retry:hover { background: var(--hh-green-dark); }
+
+.route-loading {
+  min-height: 40vh;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  align-items: center;
+  justify-content: center;
+  color: var(--hh-muted);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.badge-confirmed, .badge-paid { background: #e6f4ec; color: #0a6b3f; }
+.badge-pending { background: #fdf3e2; color: #8a5b09; }
+.badge-cancelled, .badge-failed { background: #fbeceb; color: #a53023; }
+.badge-expired, .badge-refunded { background: #eef0f2; color: #4a5a63; }
+
+.btn-primary {
+  background: var(--hh-green);
+  color: #fff;
+  border: none;
+  border-radius: 999px;
+  padding: 0.7rem 1.6rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.btn-primary:hover:enabled { background: var(--hh-green-dark); }
+.btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+.btn-ghost {
+  background: transparent;
+  border: 1px solid var(--hh-line);
+  border-radius: 999px;
+  padding: 0.6rem 1.3rem;
+  cursor: pointer;
+  color: var(--hh-ink);
+}
+.btn-ghost:hover:enabled { border-color: var(--hh-green); color: var(--hh-green); }
+.btn-danger {
+  background: #fff;
+  border: 1px solid #f0c9c4;
+  color: var(--hh-danger);
+  border-radius: 999px;
+  padding: 0.55rem 1.2rem;
+  cursor: pointer;
+}
+.btn-danger:hover:enabled { background: #fdf5f4; }
+.link-button {
+  background: none;
+  border: none;
+  color: var(--hh-green);
+  cursor: pointer;
+  padding: 0;
+  font-size: inherit;
+  text-decoration: underline;
+}
+
+.page-container { max-width: 1180px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+.page-title { font-size: 1.75rem; font-weight: 600; color: var(--hh-ink); margin-bottom: 0.35rem; }
+.page-subtitle { color: var(--hh-muted); margin-bottom: 1.75rem; }
+.loader {
+  width: 36px;
+  height: 36px;
+  border: 3px solid #dbe6e1;
+  border-top-color: var(--hh-green);
+  border-radius: 50%;
+  display: inline-block;
+  animation: loader-spin 0.8s linear infinite;
+}
+@keyframes loader-spin { to { transform: rotate(360deg); } }

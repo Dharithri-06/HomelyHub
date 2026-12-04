@@ -1,208 +1,224 @@
 import React, { useEffect, useState } from "react";
 import "../../css/Payment.css";
-import { useNavigate, useParams } from "react-router-dom";
+import "../../css/Common.css";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
-import {
-  STATIC_PAYMENT_DETAILS,
-  STATIC_ORDER_DATA,
-} from "../../data/staticData";
+import { useDispatch, useSelector } from "react-redux";
+import { verifyBookingPayment } from "../../store/Booking/booking-action";
+import { formatDate, formatMoney } from "../../utils/constants";
+import { openRazorpayCheckout } from "../../utils/payments";
+import { ErrorState } from "../common/States";
+
+// Payment page.
+//
+// Two honest modes:
+//   razorpay  - launches the real Razorpay checkout and verifies
+//               the signature on the server
+//   simulated - the server has no gateway keys (development). The
+//               screen says so in plain words and the booking is
+//               stored with provider "simulated".
+//
+// The amount shown always comes from the server order, never from
+// anything the browser calculated.
 
 const Payment = () => {
   const navigate = useNavigate();
+  const dispatch = useDispatch();
   const { propertyId } = useParams();
-  const [showPaymentGateaway, setShowPaymentGateaway] = useState(false);
+  const location = useLocation();
+  const { user } = useSelector((state) => state.user);
 
-  // STATIC: was `useSelector(selectPaymentDetails)`.
-  // TODO: replace with your own booking details logic.
-  const [paymentDetails] = useState(STATIC_PAYMENT_DETAILS);
-  const {
-    checkinDate,
-    checkoutDate,
-    totalPrice,
-    propertyName,
-    guests,
-    nights,
-  } = paymentDetails;
+  const order = location.state?.order;
+  const [status, setStatus] = useState("idle"); // idle | working | done | failed
+  const [error, setError] = useState(null);
+  const [gatewayOpen, setGatewayOpen] = useState(false);
 
-  // STATIC: was `useSelector(selectPaymentStatus)`.
-  // TODO: replace with your own payment status logic.
-  const [loading, setLoading] = useState(false);
-  const [error] = useState(null);
-  const [orderData, setOrderData] = useState(null);
-
-  const handleBooking = async () => {
-    const paymentData = {
-      amount: totalPrice,
-      propertyId,
-      fromDate: checkinDate,
-      toDate: checkoutDate,
-      guests,
-    };
-    console.log(paymentData);
-
-    // TODO: add your "create order / initiate checkout" logic here.
-    // Statically we just show the payment gateway screen.
-    setLoading(true);
-    setOrderData(STATIC_ORDER_DATA);
-    setLoading(false);
-  };
-
-  const handleConfirmPayment = async () => {
-    // TODO: add your "verify payment" logic here.
-    toast.success("🎉 Payment Successful! Booking Confirmed!");
-    setTimeout(() => navigate("/user/mybookings"), 1000);
-    setOrderData(null);
-  };
-
-  const handleCancelPayment = () => {
-    toast.error("Payment Cancelled");
-    navigate(`/propertylist/${propertyId}`);
-  };
   useEffect(() => {
-    if (orderData && !showPaymentGateaway) {
-      setShowPaymentGateaway(true);
+    if (!order) {
+      // A hard refresh loses the order state - send the guest
+      // back to the property to start again.
+      setError(
+        "Your booking session was not found. Start again from the property page - you have not been charged.",
+      );
     }
-  }, [orderData]);
-  if (showPaymentGateaway && orderData) {
+  }, [order]);
+
+  if (!order) {
     return (
-      <div className="payment-gateway-overlay">
-        <div className="payment-gateway-modal">
-
-          <div className="gateway-header">
-            <div className="gateway-logo">
-              <h2>🏠 HomelyHub</h2>
-              <span>Payment Gateway</span>
-            </div>
-            <div className="secure-badge">
-              <span>🔒 Secure Payment</span>
-            </div>
-          </div>
-
-          <div className="gateway-content">
-            <div className="merchant-info">
-              <h3>
-                Payment to: <strong>HomelyHub</strong>
-              </h3>
-              <p>
-                Order ID: <strong>{orderData.orderId}</strong>
-              </p>
-            </div>
-
-            <div className="payment-summary">
-              <div className="summary-item">
-                <span>Property:</span>
-                <span>{propertyName}</span>
-              </div>
-              <div className="summary-item">
-                <span>Check-in:</span>
-                <span>{checkinDate}</span>
-              </div>
-              <div className="summary-item">
-                <span>Check-out:</span>
-                <span>{checkoutDate}</span>
-              </div>
-              <div className="summary-item">
-                <span>Guests:</span>
-                <span>{guests}</span>
-              </div>
-              <div className="summary-item">
-                <span>Nights:</span>
-                <span>{nights}</span>
-              </div>
-              <div className="summary-item total-amount">
-                <span>
-                  <strong>Total Amount:</strong>
-                </span>
-                <span>
-                  <strong>₹{totalPrice.toLocaleString("en-IN")}</strong>
-                </span>
-              </div>
-            </div>
-
-            {error && <div className="error-message">{error}</div>}
-
-            <div className="gateway-actions">
-              <button
-                onClick={handleCancelPayment}
-                className="cancel-btn"
-                disabled={loading}
-              >
-                Cancel Payment
-              </button>
-              <button
-                onClick={handleConfirmPayment}
-                className="confirm-btn"
-                disabled={loading}
-              >
-                {loading ? (
-                  <>
-                    <span className="spinner"></span>
-                    Processing...
-                  </>
-                ) : (
-                  <>
-                    <span>🔒</span>
-                    Confirm Payment ₹{totalPrice.toLocaleString("en-IN")}
-                  </>
-                )}
-              </button>
-            </div>
-
-            <div className="security-info">
-              <p>
-                <span>🛡️</span>
-                Your payment information is encrypted and secure
-              </p>
-            </div>
-          </div>
-        </div>
+      <div className="page-container">
+        <ErrorState
+          title="Booking session expired"
+          message={
+            error ||
+            "We could not find an active booking. Please choose your dates again."
+          }
+        />
+        <p className="back-link">
+          <Link to={propertyId ? `/propertylist/${propertyId}` : "/"}>
+            ← Back to the stay
+          </Link>
+        </p>
       </div>
     );
   }
+
+  const {
+    bookingId,
+    propertyName,
+    nights,
+    guests,
+    fromDate,
+    toDate,
+    amount,
+    orderId,
+    paymentMode,
+    keyId,
+  } = order;
+
+  const finishBooking = async (payload) => {
+    setStatus("working");
+    const result = await dispatch(verifyBookingPayment(payload));
+    if (!result.ok) {
+      setStatus("failed");
+      setError(result.message);
+      toast.error(result.message);
+      return;
+    }
+    setStatus("done");
+    toast.success("Booking confirmed");
+    navigate(`/user/mybookings/${result.booking._id}`, { replace: true });
+  };
+
+  const payWithGateway = async () => {
+    setGatewayOpen(true);
+    setError(null);
+    const started = await openRazorpayCheckout({
+      order: { ...order, keyId },
+      user,
+      onSuccess: (response) => {
+        setGatewayOpen(false);
+        finishBooking(response);
+      },
+      onFailure: (message) => {
+        setGatewayOpen(false);
+        setError(message);
+        toast.error(message);
+      },
+    });
+    if (!started) setGatewayOpen(false);
+  };
+
+  const paySimulated = async (succeed = true) => {
+    setError(null);
+    await finishBooking({
+      bookingId,
+      orderId,
+      simulateFailure: !succeed ? true : undefined,
+    });
+  };
+
   return (
     <div className="payment-container">
       <div className="payment-header">
-        <h1>Complete Your Booking</h1>
+        <h1>Confirm your booking</h1>
         <p>{propertyName}</p>
       </div>
 
       <div className="payment-content">
-
         <div className="booking-summary-card">
-          <h3>Booking Details</h3>
+          <h3>Booking details</h3>
           <div className="detail-row">
-            <span>Check-in:</span>
-            <span>{checkinDate}</span>
+            <span>Check-in</span>
+            <span>{formatDate(fromDate)}</span>
           </div>
           <div className="detail-row">
-            <span>Check-out:</span>
-            <span>{checkoutDate}</span>
+            <span>Check-out</span>
+            <span>{formatDate(toDate)}</span>
           </div>
           <div className="detail-row">
-            <span>Guests:</span>
+            <span>Guests</span>
             <span>{guests}</span>
           </div>
           <div className="detail-row">
-            <span>Nights:</span>
+            <span>Nights</span>
             <span>{nights}</span>
           </div>
-          <div className="detail-row total-row">
-            <strong>Total Amount:</strong>
-            <strong>₹{totalPrice}</strong>
+          <div className="detail-row">
+            <span>Booking reference</span>
+            <span className="mono">{String(bookingId).slice(-8).toUpperCase()}</span>
           </div>
+          <div className="detail-row total-row">
+            <strong>Total payable</strong>
+            <strong>{formatMoney(amount)}</strong>
+          </div>
+          <p className="summary-note">
+            This total was calculated by HomelyHub from the host&apos;s nightly price.
+            {" "}Order {orderId}.
+          </p>
         </div>
 
         {error && <div className="error-message">{error}</div>}
 
+        {paymentMode === "simulated" && (
+          <div className="simulated-banner" role="alert">
+            <span className="material-symbols-outlined">science</span>
+            <div>
+              <strong>Test payment mode</strong>
+              <p>
+                This deployment has no Razorpay keys, so no real money can be charged.
+                Use the buttons below to simulate a successful or failed payment.
+                Confirmed test bookings are marked as simulated.
+              </p>
+            </div>
+          </div>
+        )}
+
         <div className="payment-action">
-          <button
-            onClick={handleBooking}
-            disabled={loading}
-            className="book-now-btn"
+          {paymentMode === "razorpay" ? (
+            <button
+              type="button"
+              onClick={payWithGateway}
+              className="btn-primary book-now-btn"
+              disabled={status === "working" || gatewayOpen}
+            >
+              {status === "working" || gatewayOpen
+                ? "Waiting for the payment gateway…"
+                : `Pay ${formatMoney(amount)} securely`}
+            </button>
+          ) : (
+            <div className="simulated-actions">
+              <button
+                type="button"
+                onClick={() => paySimulated(true)}
+                className="btn-primary"
+                disabled={status === "working"}
+              >
+                {status === "working" ? "Confirming…" : "Simulate successful payment"}
+              </button>
+              <button
+                type="button"
+                onClick={() => paySimulated(false)}
+                className="btn-danger"
+                disabled={status === "working"}
+              >
+                Simulate failed payment
+              </button>
+            </div>
+          )}
+
+          <Link
+            to={propertyId ? `/propertylist/${propertyId}` : "/"}
+            className="cancel-link"
           >
-            {loading ? "Processing..." : `Proceed to Payment ₹${totalPrice}`}
-          </button>
+            Cancel and go back
+          </Link>
         </div>
+
+        <p className="security-info">
+          <span className="material-symbols-outlined">lock</span>
+          Card details are handled by the payment provider. HomelyHub never sees or
+          stores them.
+        </p>
       </div>
     </div>
   );

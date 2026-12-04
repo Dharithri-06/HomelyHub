@@ -1,46 +1,28 @@
 import React from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { NavLink } from "react-router-dom";
 import "../css/ProgressSteps.css";
 
-const ProgressSteps = () => {
-  const location = useLocation();
+const steps = [
+  { to: "/profile", label: "My profile" },
+  { to: "/user/mybookings", label: "My bookings" },
+  { to: "/accomodation", label: "My accommodations" },
+];
 
-  return (
-    <div className="checkout-progress d-flex justify-content-center mt-5">
+const ProgressSteps = () => (
+  <nav className="checkout-progress" aria-label="Account sections">
+    {steps.map((step) => (
       <NavLink
-        to="/profile"
-        className={`progress-button ${
-          location.pathname === "/profile" ? "active-button" : ""
-        }`}
+        key={step.to}
+        to={step.to}
+        end
+        className={({ isActive }) =>
+          `progress-button${isActive ? " active-button" : ""}`
+        }
       >
-        <div className="triangle-left"></div>
-        My Profile
-        <div className="triangle-right"></div>
+        {step.label}
       </NavLink>
-
-      <NavLink
-        to="/user/mybookings"
-        className={`progress-button ${
-          location.pathname === "/user/mybookings" ? "active-button" : ""
-        }`}
-      >
-        <div className="triangle-left"></div>
-        My Bookings
-        <div className="triangle-right"></div>
-      </NavLink>
-
-      <NavLink
-        to="/accomodation"
-        className={`progress-button ${
-          location.pathname === "/accomodation" ? "active-button" : ""
-        }`}
-      >
-        <div className="triangle-left"></div>
-        My Accommodations
-        <div className="triangle-right"></div>
-      </NavLink>
-    </div>
-  );
-};
+    ))}
+  </nav>
+);
 
 export default ProgressSteps;

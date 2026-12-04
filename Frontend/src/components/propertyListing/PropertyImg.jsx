@@ -1,60 +1,64 @@
 import React, { useState } from "react";
+import PropTypes from "prop-types";
 import Modal from "./Modal";
+import { ImageWithFallback } from "../common/States";
 
-const PropertyImg = ({ images }) => {
+const PropertyImg = ({ images = [], name }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
-  console.log(images[0].url);
 
-  const handleShowAllPhotos = () => {
-    setIsModalOpen(true);
-  };
+  const gallery = images.filter((image) => image?.url);
+  if (gallery.length === 0) {
+    return (
+      <div className="property-img-container single">
+        <ImageWithFallback src={null} alt={name} className="images" />
+      </div>
+    );
+  }
 
-  const handleCloseModal = () => {
-    setIsModalOpen(false);
-  };
+  const shown = gallery.slice(0, 5);
 
   return (
     <>
-      <div className="property-img-container">
-
-        <div className="img-item">
-          <img
-            src={images[0].url}
-            className="images"
-            style={{
-              borderTopLeftRadius: "10px",
-              borderBottomLeftRadius: "10px",
-            }}
-            alt="property-1"
-          />
-        </div>
-
-        {images.slice(1, 4).map((image, index) => (
-          <div key={index}>
-            <img
-              className="images"
+      <div
+        className={`property-img-container${
+          shown.length === 1 ? " single" : shown.length === 2 ? " pair" : ""
+        }`}
+      >
+        {shown.map((image, index) => (
+          <button
+            type="button"
+            className="img-item"
+            key={image.url + index}
+            onClick={() => setIsModalOpen(true)}
+            aria-label={`Open photo ${index + 1}`}
+          >
+            <ImageWithFallback
               src={image.url}
-              alt={`property-${index + 2}`}
+              alt={`${name} photo ${index + 1}`}
+              className="images"
             />
-          </div>
-        ))}
-        <div>
-          <img
-            className="images"
-            src={images[5].url}
-            alt={`property-5`}
-            style={{ borderBottomRightRadius: "10px" }}
-          />
-          <button className="similar-photos" onClick={handleShowAllPhotos}>
-            <span className="material-symbols-outlined">photo_library</span>
           </button>
-        </div>
+        ))}
+        <button
+          type="button"
+          className="similar-photos"
+          onClick={() => setIsModalOpen(true)}
+        >
+          <span className="material-symbols-outlined">photo_library</span>
+          Show all {gallery.length} photos
+        </button>
       </div>
 
-      <div className="similar-photos-container"></div>
-      {isModalOpen && <Modal images={images} onClose={handleCloseModal} />}
+      {isModalOpen && (
+        <Modal images={gallery} onClose={() => setIsModalOpen(false)} />
+      )}
     </>
   );
+};
+
+PropertyImg.propTypes = {
+  images: PropTypes.array,
+  name: PropTypes.string,
 };
 
 export default PropertyImg;

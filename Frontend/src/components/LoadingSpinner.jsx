@@ -1,8 +1,11 @@
 import React from "react";
-import "../css/Spinner.css";
+import "../css/Common.css";
 
-const LoadingSpinner = () => {
-  return <span className="loader"></span>;
-};
+const LoadingSpinner = ({ label = "Loading" }) => (
+  <div className="route-loading" role="status" aria-live="polite">
+    <span className="loader" />
+    <p>{label}…</p>
+  </div>
+);
 
 export default LoadingSpinner;
