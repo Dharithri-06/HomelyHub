@@ -21,7 +21,9 @@ import Payment from "../src/components/payment/Payment";
 import AiTripPlanner from "../src/components/aiTripPlanner/AiTripPlanner";
 import Profile from "../src/components/user/Profile";
 import EditProfile from "../src/components/user/EditProfile";
-import MyAccomodation from "../src/components/accomodation/MyAccomodation";
+// The real pages, not just the leaf components: these own their data
+// fetching and their empty/error states.
+import Accomodation from "../src/components/accomodation/Accomodation";
 import AccomodationForm from "../src/components/accomodation/AccomodationForm";
 import NotFound from "../src/components/NotFound";
 
@@ -57,7 +59,7 @@ const CASES = [
   ["AiTripPlanner", "/ai-trip-planner", AiTripPlanner, {}],
   ["Profile", "/profile", Profile, {}],
   ["EditProfile", "/editprofile", EditProfile, {}],
-  ["MyAccomodation", "/accomodation", MyAccomodation, { accomodation: [] }],
+  ["Accomodation", "/accomodation", Accomodation, {}],
   ["AccomodationForm", "/accomodationform", AccomodationForm, {}],
   ["NotFound", "/nope", NotFound, {}],
 ];

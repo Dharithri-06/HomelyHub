@@ -195,7 +195,7 @@ const AiTripPlanner = () => {
         </div>
       )}
 
-      {result && !loading && (
+      {result?.plan?.days && !loading && (
         <section className="trip-result">
           <div className="trip-summary">
             <h2>
@@ -248,7 +248,7 @@ const AiTripPlanner = () => {
               {Number(people) === 1 ? "guest" : "guests"}.
             </p>
 
-            {result.properties.length === 0 ? (
+            {(result.properties || []).length === 0 ? (
               <p className="trip-empty">
                 We do not have a listed stay in {destination} inside this budget yet.
                 Try a higher budget, fewer days, or{" "}
@@ -256,7 +256,7 @@ const AiTripPlanner = () => {
               </p>
             ) : (
               <div className="trip-property-grid">
-                {result.properties.map((property) => (
+                {(result.properties || []).map((property) => (
                   <article className="trip-property" key={property._id}>
                     <ImageWithFallback
                       src={property.images?.[0]?.url}
