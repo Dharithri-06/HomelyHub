@@ -161,3 +161,47 @@ describe("host dashboard and admin routes", { skip }, () => {
     assert.equal(missing.status, 404);
   });
 });
+
+describe("health and 404 behaviour", { skip }, () => {
+  before(async () => {
+    if (!db.available) return;
+    await bootDatabase();
+  });
+
+  after(async () => {
+    if (db.available) await shutdownDatabase();
+  });
+
+  it("health reports uptime and mode without needing a login", async () => {
+    const health = await request(app).get("/api/health");
+    assert.equal(health.status, 200);
+    assert.equal(health.body.status, "success");
+    assert.equal(typeof health.body.data.uptime, "number");
+    assert.equal(health.body.data.payments, "simulated", "tests run without gateway keys");
+  });
+
+  it("an unknown path is a 404 with the standard envelope, not a 500", async () => {
+    const missing = await request(app).get("/api/v1/rent/does-not-exist");
+    assert.equal(missing.status, 404);
+    assert.equal(missing.body.status, "fail");
+    assert.match(missing.body.message, /not found/i);
+    assert.equal(missing.body.stack, undefined, "no stack traces in responses");
+
+    const badMethod = await request(app).delete("/api/health");
+    assert.equal(badMethod.status, 404);
+  });
+
+  it("rejects a cross-origin request from an origin that is not allowed", async () => {
+    const response = await request(app)
+      .get("/api/v1/rent/listing")
+      .set("Origin", "https://evil.example.com");
+    // the cors middleware refuses with an error, which the handler
+    // turns into a clean failure - never a 200 with CORS headers
+    assert.notEqual(response.status, 200);
+    assert.equal(
+      response.headers["access-control-allow-origin"],
+      undefined,
+      "a disallowed origin must not be echoed back",
+    );
+  });
+});

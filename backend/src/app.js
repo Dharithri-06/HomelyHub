@@ -78,12 +78,16 @@ const buildApp = () => {
 
   // ---- API ---------------------------------------------
   app.use("/api", apiLimiter);
-  // /api/health above stays available even without a database
-  app.use("/api", requireDatabase);
-  app.use("/api/v1/rent/user/booking", bookingRouter);
-  app.use("/api/v1/rent/user", userRouter);
-  app.use("/api/v1/rent/listing", propertyRouter);
-  app.use("/api/v1/rent/trip", tripRouter);
+
+  // Every route below reads or writes MongoDB, so each mount gets
+  // the "database unreachable" guard. /api/health is registered above
+  // it and keeps answering. Attaching the guard per mount rather than
+  // to /api as a whole means an unknown path is still a 404 even while
+  // the database is down.
+  app.use("/api/v1/rent/user/booking", requireDatabase, bookingRouter);
+  app.use("/api/v1/rent/user", requireDatabase, userRouter);
+  app.use("/api/v1/rent/listing", requireDatabase, propertyRouter);
+  app.use("/api/v1/rent/trip", requireDatabase, tripRouter);
 
   // ---- 404 + errors ------------------------------------
   app.use(notFoundHandler);

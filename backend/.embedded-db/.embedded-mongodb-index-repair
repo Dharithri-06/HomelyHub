@@ -1,0 +1,4 @@
+embedded-mongodb index repair v1
+Written by embedded-mongodb after checking this directory for the missing index entries that
+builds before the DatabaseHolder::openDb fix left behind. See the README section `Repairing a
+directory an older build damaged`. Delete this file to have the next open check again.

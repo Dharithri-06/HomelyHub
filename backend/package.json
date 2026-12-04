@@ -11,7 +11,8 @@
     "test:api": "node --test --test-reporter=spec \"tests/integration/**/*.test.js\"",
     "seed": "node scripts/seed.js",
     "create-admin": "node scripts/createAdmin.js",
-    "test:db:setup": "node tools/enable-embedded-mongo.mjs"
+    "test:db:setup": "node tools/enable-embedded-mongo.mjs",
+    "dev:embedded": "node tools/dev-embedded-server.mjs"
   },
   "keywords": [],
   "author": "",
