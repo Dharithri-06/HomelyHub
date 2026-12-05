@@ -6,7 +6,9 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 export default [
   // The QA harness runs under Node, not the browser Bundle. Linting it
   // with browser globals produced 40+ false "no-undef" errors.
-  { ignores: ['dist', '.qa-out'] },
+  // Generated Playwright artefacts are third-party bundles: linting
+  // them reports thousands of false errors from minified vendor code.
+  { ignores: ['dist', '.qa-out', 'e2e-report', 'test-results', 'playwright-report'] },
   {
     files: ['qa/**/*.{js,mjs,jsx}', 'tests/**/*.{js,mjs}', 'e2e/**/*.{js,mjs}', 'playwright.config.js'],
     languageOptions: {

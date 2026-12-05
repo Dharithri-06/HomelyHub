@@ -2,8 +2,14 @@
 // but Mailgen interpolates straight into HTML. These tests pin the
 // boundary so a future template change cannot quietly reintroduce
 // markup injection.
-process.env.MAIL_JSON_TRANSPORT = "true";
-
+//
+// setup/env.js MUST be the first import: static imports are hoisted,
+// so a `process.env.MAIL_JSON_TRANSPORT = "true"` statement below the
+// imports would run AFTER mail.js had already cached the config -
+// which is how these tests ended up dialling a real SMTP server.
+// With setup first, NODE_ENV=test forces the JSON transport and
+// backend/.env is never read, so no email can leave the process.
+import "../setup/env.js";
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {

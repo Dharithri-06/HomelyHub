@@ -15,8 +15,25 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-// backend/.env regardless of the directory node was started from
-dotenv.config({ path: path.resolve(here, "../../.env") });
+// Which file holds the local configuration.
+// backend/.env by default; HOMELYHUB_ENV_FILE points somewhere else
+// (hermetic scripts, the environment-isolation tests).
+export const envFilePath = () =>
+  process.env.HOMELYHUB_ENV_FILE || path.resolve(here, "../../.env");
+
+// A test run must NEVER read the developer's backend/.env: local SMTP
+// credentials, rate limits or a production MONGO_URI would otherwise
+// leak into the suite (tests then contact Mailtrap, hit a real Atlas
+// cluster, or burn the developer's rate-limit budget). Tests pin their
+// own values through tests/setup/env.js instead.
+export const shouldLoadDotEnv = (nodeEnv = process.env.NODE_ENV) =>
+  nodeEnv !== "test";
+
+if (shouldLoadDotEnv()) {
+  // quiet: dotenv v17 otherwise prints a tip banner on every boot,
+  // which would pollute test output.
+  dotenv.config({ path: envFilePath(), quiet: true });
+}
 
 const read = (key, fallback = undefined) => {
   const raw = process.env[key];
@@ -34,6 +51,23 @@ const readBool = (key, fallback = false) => {
   const raw = read(key);
   if (raw === undefined) return fallback;
   return ["1", "true", "yes", "on"].includes(String(raw).toLowerCase());
+};
+
+// TRUST_PROXY - how many proxies sit between the internet and this
+// process. Express needs this to read the real client IP out of
+// X-Forwarded-For (rate limiting, logs). Accepts a number, or
+// true/false. Default 1 = one proxy (Render's TLS edge). Set 2 when
+// every request is forwarded by a second proxy (Vercel rewrites ->
+// Render), otherwise every browser shares the proxy's IP for rate
+// limiting. See docs/DEPLOYMENT.md before changing this.
+const readTrustProxy = () => {
+  const raw = read("TRUST_PROXY");
+  if (raw === undefined) return 1;
+  const lower = raw.toLowerCase();
+  if (lower === "true") return true;
+  if (lower === "false") return false;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : 1;
 };
 
 const nodeEnv = read("NODE_ENV", "development");
@@ -87,8 +121,9 @@ const config = {
     pass: read("SMTP_PASS") || read("MAILTRAP_SMTP_PASS"),
     from: read("MAIL_FROM", "HomelyHub <no-reply@homelyhub.in>"),
     // JSON transport writes the message instead of sending it.
-    // Used by tests so no real email ever leaves the process.
-    jsonTransport: readBool("MAIL_JSON_TRANSPORT", isTest),
+    // Hard-forced in tests: no test can ever reach a real SMTP
+    // server, even if the shell or a stray .env exports SMTP_*.
+    jsonTransport: isTest || readBool("MAIL_JSON_TRANSPORT", false),
   },
 
   razorpay: {
@@ -110,6 +145,8 @@ const config = {
 
   uploadsDir: read("UPLOADS_DIR", path.resolve(here, "../../uploads")),
   publicBaseUrl: read("PUBLIC_BASE_URL", ""),
+
+  trustProxy: readTrustProxy(),
 };
 
 config.paymentsEnabled = Boolean(

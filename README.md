@@ -26,8 +26,10 @@ HomelyHub/
 
 ## Quick start
 
-You need Node 20 or newer. A MongoDB server is optional for a first look —
-see [Running without MongoDB](#running-without-mongodb). On Windows see
+You need **Node 22 LTS** (`.nvmrc` pins it in both apps; newer majors
+work but are not what the lockfiles were verified against). A MongoDB
+server is optional for a first look — see
+[Running without MongoDB](#running-without-mongodb). On Windows see
 [docs/WINDOWS_SETUP.md](docs/WINDOWS_SETUP.md).
 
 **From the repository root, two commands:**
@@ -278,6 +280,24 @@ has none, the map shows the city area and says so.
 
 ## Deployment
 
+The full beginner guide — **Vercel (frontend) + Render (API) + MongoDB
+Atlas (database), click by click** — is section 4 of
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). The shape of it:
+
+1. **Atlas**: create a free M0 cluster, a database user, network
+   access, and copy the `mongodb+srv://…` connection string.
+2. **Render**: new Web Service, Root Directory `backend`, build
+   `npm ci`, start `npm start`, `NODE_VERSION=22`, and the production
+   environment variables (`MONGO_URI`, `JWT_SECRET`, `TRUST_PROXY=2`,
+   `CORS_ORIGINS`, …). Health check `GET /api/health`.
+3. **Vercel**: import the repo with Root Directory `Frontend`; edit
+   `Frontend/vercel.json` first so the `/api` and `/uploads` rewrites
+   point at your Render URL. No `VITE_API_BASE_URL` needed — the
+   browser stays same-origin.
+4. Put the exact Vercel URL into `CORS_ORIGINS` / `ORIGIN_ACCESS_URL`
+   on Render, then run the deploy checklist (section 8) — Razorpay
+   **test** keys first, never live keys until the checklist passes.
+
 ### Backend (Render / Railway / Fly / a VPS)
 
 1. Set the environment variables from `.env.example`. At minimum:
@@ -288,15 +308,18 @@ has none, the map shows the city area and says so.
 4. Health check: `GET /api/health`. It returns `200` with the AI and payment
    mode so you can see at a glance whether the keys took effect.
 
-Behind a proxy (Render, Railway, nginx) the app trusts one hop
-(`app.set("trust proxy", 1)`), so rate limiting and logs see the real client
-IP. If you are more than one proxy deep, change that setting in
-`src/app.js`.
+Behind a proxy the app trusts one hop by default
+(`TRUST_PROXY=1` → `app.set("trust proxy", …)`), so rate limiting and
+logs see the real client IP. When the request passes **two** proxies —
+Vercel rewrite → Render — set `TRUST_PROXY=2` on Render (details in
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
 
 ### Frontend (Vercel / Netlify / static hosting)
 
-1. `VITE_API_BASE_URL=https://your-api-host/api` — without it the bundle
-   calls `/api` on its own origin.
+1. Same-origin is the default: with `Frontend/vercel.json` rewriting
+   `/api` and `/uploads` to the API, leave `VITE_API_BASE_URL` unset.
+   For a static host without rewrites, set
+   `VITE_API_BASE_URL=https://your-api-host/api` instead.
 2. Build command `npm run build`, output directory `dist`.
 3. Add the site's origin to the backend's `CORS_ORIGINS`.
 

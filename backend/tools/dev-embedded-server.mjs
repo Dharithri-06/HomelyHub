@@ -12,12 +12,32 @@
 // ------------------------------------------------------------
 
 import { createServer } from "node:http";
+import crypto from "node:crypto";
 import path from "node:path";
 import mongoose from "mongoose";
 import { openEmbeddedMongo } from "./embedded-db.mjs";
 
 const port = Number(process.env.PORT) || 8080;
 const dir = process.env.EMBEDDED_DB_DIR || path.resolve(import.meta.dirname, "../.embedded-db");
+
+// Zero-config demo: without backend/.env there is no JWT_SECRET, and
+// signup/login would 500 ("secretOrPrivateKey must have a value").
+// Generate an ephemeral one for this process - sessions reset when
+// the server restarts, which is fine for a demo. Production still
+// requires a real JWT_SECRET (assertConfig refuses to boot without it).
+if (!process.env.JWT_SECRET) {
+  process.env.JWT_SECRET = crypto.randomBytes(48).toString("hex");
+  console.log(
+    "JWT_SECRET not set - using an ephemeral development secret (sessions reset on restart)",
+  );
+}
+
+// Repeated local Playwright runs trip the shipped auth rate limit
+// (30 actions / 15 min per IP) halfway through a suite. This is a
+// local demo server, so raise the defaults unless the operator set
+// their own values. Production keeps the shipped limits.
+if (!process.env.AUTH_RATE_LIMIT_MAX) process.env.AUTH_RATE_LIMIT_MAX = "300";
+if (!process.env.RATE_LIMIT_MAX) process.env.RATE_LIMIT_MAX = "5000";
 
 let engine;
 try {

@@ -37,11 +37,10 @@ const UpdatePassword = () => {
       return;
     }
     setSubmitting(true);
-    const result = await dispatch(
-      updatePassword({ passwordCurrent, password, passwordConfirm }),
-    );
+    await dispatch(updatePassword({ passwordCurrent, password, passwordConfirm }));
     setSubmitting(false);
-    if (!result.ok) toast.error(result.message);
+    // Server errors surface through the `errors` effect above - a
+    // second toast of result.message showed the same error twice.
   };
 
   return (

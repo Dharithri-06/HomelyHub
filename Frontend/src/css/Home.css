@@ -15,7 +15,10 @@
   align-items: center;
 }
 
-.header img[alt="logo"] {
+/* Matched against className="logo": an [alt=...] selector would not
+   match alt="HomelyHub", leaving the 2000px logo unconstrained and
+   covering the page (caught by the Playwright suite). */
+.header img.logo {
   object-fit: contain;
   height: 4.25rem;
   width: 7.5rem;
@@ -180,6 +183,10 @@ input::placeholder,
 }
 .property {
   position: relative;
+  /* The UA default for <figure> is `1em 40px`; without this the cards
+     push 40px past their grid cell and make the page scroll sideways
+     when the CDN reset is unavailable. */
+  margin: 0;
   width: 100%;
   height: 25rem;
   overflow: hidden;

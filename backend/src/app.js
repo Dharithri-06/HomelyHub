@@ -25,7 +25,9 @@ import { AppError } from "./utils/AppError.js";
 const buildApp = () => {
   const app = express();
 
-  app.set("trust proxy", 1);
+  // TRUST_PROXY (default 1): honour X-Forwarded-For from that many
+  // proxies so rate limiting sees the real client IP. See docs/DEPLOYMENT.md.
+  app.set("trust proxy", config.trustProxy);
   app.disable("x-powered-by");
 
   // ---- security headers ---------------------------------

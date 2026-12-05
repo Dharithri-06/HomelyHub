@@ -5,7 +5,7 @@
   "description": "Book unique homestays. Full-stack app: Express + MongoDB API and a React frontend.",
   "license": "MIT",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
   },
   "scripts": {
     "setup": "npm run setup:backend && npm run setup:frontend",
