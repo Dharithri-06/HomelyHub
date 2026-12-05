@@ -8,11 +8,14 @@
 //                   key secret on the server. Enabled as soon as
 //                   RAZORPAY_KEY_ID + RAZORPAY_KEY_SECRET exist.
 //
-//   2. simulated  - development / test only. The "gateway" lives
-//                   on this server; every payment is stored with
-//                   provider: "simulated" so nobody can mistake
-//                   it for a real charge. It is refused when
-//                   NODE_ENV=production.
+//   2. simulated  - demo mode. The "gateway" lives on this
+//                   server; every payment is stored with
+//                   provider: "simulated" and labelled a DEMO
+//                   transaction so nobody can mistake it for a
+//                   real charge. Default outside production; in
+//                   production it requires the explicit
+//                   ALLOW_SIMULATED_PAYMENTS=true opt-in (see
+//                   assertConfig in config/env.js).
 //
 //  In both modes the amount used is the one calculated from the
 //  database, never one sent by the browser.

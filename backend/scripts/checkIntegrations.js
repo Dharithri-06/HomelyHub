@@ -129,7 +129,9 @@ const checkRazorpay = async () => {
     return record(
       "Razorpay",
       "SKIPPED",
-      "RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET are not both set",
+      config.allowSimulatedPayments
+        ? "no keys set - demo payment mode (ALLOW_SIMULATED_PAYMENTS), no real money"
+        : "RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET are not both set",
     );
   }
   try {
@@ -226,7 +228,17 @@ const checkImageKit = async () => {
 const main = async () => {
   console.log("\nHomelyHub integration check\n");
   console.log(`  NODE_ENV      ${config.nodeEnv}`);
-  console.log(`  payments      ${config.paymentsEnabled ? "razorpay" : config.allowSimulatedPayments ? "simulated (dev only)" : "unavailable"}`);
+  console.log(
+    `  payments      ${
+      config.paymentsEnabled
+        ? "razorpay"
+        : config.allowSimulatedPayments
+          ? config.isProduction
+            ? "demo (explicitly enabled)"
+            : "simulated (dev only)"
+          : "unavailable"
+    }`,
+  );
   console.log(`  mail          ${config.smtp.jsonTransport ? "captured in memory" : config.smtp.host ? "SMTP" : "not configured"}`);
   console.log(`  images        ${config.imageKitEnabled ? "ImageKit" : "local disk"}`);
   console.log("");

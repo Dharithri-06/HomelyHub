@@ -27,7 +27,22 @@ export default defineConfig({
     baseURL: process.env.PLAYWRIGHT_BASE_URL || "http://localhost:5173",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
-    video: "retain-on-failure",
+    // Escape hatch for environments that cannot download Playwright's
+    // own browser build (locked-down CI, sandboxes): point
+    // PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH at any compatible Chromium.
+    // The default (unset) uses `npx playwright install chromium`, which
+    // also ships ffmpeg for failure videos; a custom binary has no
+    // ffmpeg, so video is switched off in that mode (traces and
+    // screenshots still work).
+    video: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ? "off" : "retain-on-failure",
+    ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
+      ? {
+          launchOptions: {
+            executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+          },
+          chromiumSandbox: false,
+        }
+      : {}),
   },
 
   projects: [

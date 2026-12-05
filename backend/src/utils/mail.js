@@ -71,7 +71,10 @@ const mailGenerator = new Mailgen({
 export const outbox = [];
 
 const buildTransport = () => {
-  if (config.smtp.jsonTransport) {
+  // In tests the JSON transport is forced by config; keep the same
+  // guarantee here so no code path can even construct an SMTP
+  // transport during a test run.
+  if (config.isTest || config.smtp.jsonTransport) {
     return nodemailer.createTransport({ jsonTransport: true });
   }
   if (!config.smtp.host || !config.smtp.user) return null;
@@ -112,7 +115,7 @@ export const sendMail = async (options) => {
     html: emailBody,
   };
 
-  if (config.smtp.jsonTransport) {
+  if (config.isTest || config.smtp.jsonTransport) {
     outbox.push(mail);
     logger.info("Email captured by json transport", { subject: options.subject });
     return;

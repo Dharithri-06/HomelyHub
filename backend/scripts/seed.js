@@ -19,6 +19,7 @@ import mongoose from "mongoose";
 import { User } from "../src/models/userModel.js";
 import { Property } from "../src/models/propertyModel.js";
 import logger from "../src/utils/logger.js";
+import { isMainModule } from "../src/utils/isMain.js";
 
 export const DEMO_EMAIL = "host@homelyhub.demo";
 export const DEMO_PASSWORD = "HomelyHub@123";
@@ -146,8 +147,9 @@ export const seedDemoData = async ({ reset = false, log = logger } = {}) => {
 };
 
 // Only run when invoked as a script (npm run seed), not when a test
-// imports the helper above.
-const isMain = process.argv[1] && import.meta.url === `file://${process.argv[1]}`;
+// imports the helper above. pathToFileURL keeps this correct on
+// Windows and on paths containing spaces.
+const isMain = isMainModule(import.meta.url);
 
 if (isMain) {
   const { default: connectDB } = await import("../src/utils/db.js");

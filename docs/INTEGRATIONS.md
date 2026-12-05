@@ -195,23 +195,36 @@ booking and confirm the confirmation email renders.
 
 ---
 
-## Razorpay (payments)
+## Razorpay (payments) — optional
+
+Razorpay is **optional**. HomelyHub is a portfolio/demo project: without
+any Razorpay configuration the API runs in **demo mode**, bookings are
+confirmed by the internal gateway and labelled as demo transactions
+(`simulated: true`, `payment.provider: "simulated"`, explicit demo
+wording in the UI) — never as real financial transactions. Booking
+validation, availability, pricing, cancellation and double-booking
+prevention behave identically in both modes.
 
 ### Variables
 
 | Variable | Example |
 |---|---|
-| `RAZORPAY_KEY_ID` | `rzp_test_...` for testing, `rzp_live_...` for real money |
-| `RAZORPAY_KEY_SECRET` | the paired secret |
+| `RAZORPAY_KEY_ID` | `rzp_test_...` for testing, `rzp_live_...` for real money; leave empty for demo mode |
+| `RAZORPAY_KEY_SECRET` | the paired secret; leave empty for demo mode |
 | `RAZORPAY_CURRENCY` | `INR` |
-| `ALLOW_SIMULATED_PAYMENTS` | must be **unset/false** in production |
+| `ALLOW_SIMULATED_PAYMENTS` | demo mode: `true` to allow it. Defaults to `true` outside production; in production it is the **explicit opt-in** that lets the API boot without Razorpay keys |
+
+Production requires **either** both Razorpay keys **or**
+`ALLOW_SIMULATED_PAYMENTS=true` — booting with neither is refused, so a
+live site can never silently lose checkout. When both keys exist they
+always take precedence over demo mode.
 
 ### Setup (test mode)
 
 1. Sign up at <https://dashboard.razorpay.com> and switch to **Test Mode**.
 2. **Account & Settings → API Keys → Generate Key**. Copy the key id and secret.
-3. Set both variables. Leave `ALLOW_SIMULATED_PAYMENTS` unset once real keys are
-   present — the app prefers the gateway whenever both keys exist.
+3. Set both variables (and leave `ALLOW_SIMULATED_PAYMENTS` alone — the app
+   prefers the gateway whenever both keys exist).
 4. Set `NODE_ENV=production` only on the real deployment.
 
 ### Verify
@@ -221,20 +234,25 @@ npm run check:integrations
 ```
 
 Expect `PASS  Razorpay - test mode · key rzp***aa · account reachable`.
-The check lists one order; it creates and charges nothing.
+The check lists one order; it creates and charges nothing. In demo mode
+Razorpay reports `SKIPPED` with a message naming demo mode — that is
+expected.
 
-Then, in the app, run one **test-mode** booking end to end with a Razorpay test
-card (`4111 1111 1111 1111`, any future expiry, any CVV).
+Then, in the app, run one booking end to end: in demo mode confirm it
+and check the demo labels; with keys configured use a Razorpay test card
+(`4111 1111 1111 1111`, any future expiry, any CVV).
 
 ### Gotchas
 
 - **A live key in a test run is a real-money risk.** The check reports
   `FAIL  Razorpay mode - a LIVE key is configured` as a warning.
-- The API refuses to boot if `NODE_ENV=production` and
-  `ALLOW_SIMULATED_PAYMENTS=true`.
+- Demo mode in production requires the **explicit**
+  `ALLOW_SIMULATED_PAYMENTS=true`; with keys absent and the flag absent
+  the API refuses to boot.
 - The amount is always recomputed server-side from the database; a client-sent
   amount is ignored.
-- Signature verification is a timing-safe HMAC over `order_id|payment_id`.
+- Signature verification is a timing-safe HMAC over `order_id|payment_id`
+  (real mode only — demo mode never claims a real charge).
 - A failed signature now expires the hold and releases the dates (it used to
   leave them blocked forever).
 - Webhooks are **not implemented** — the confirmation is driven by the client
@@ -261,10 +279,11 @@ SMTP_PORT=587
 SMTP_USER=...
 SMTP_PASS=...
 MAIL_FROM=HomelyHub <no-reply@your-domain.com>
-RAZORPAY_KEY_ID=rzp_live_...
-RAZORPAY_KEY_SECRET=...
-RAZORPAY_CURRENCY=INR
-# ALLOW_SIMULATED_PAYMENTS must NOT be set in production
+# Payments - choose ONE:
+ALLOW_SIMULATED_PAYMENTS=true        # demo mode: no real money, no keys
+# RAZORPAY_KEY_ID=rzp_live_...       # real gateway (keys take precedence)
+# RAZORPAY_KEY_SECRET=...
+# RAZORPAY_CURRENCY=INR
 # MAIL_JSON_TRANSPORT must NOT be set in production
 ```
 

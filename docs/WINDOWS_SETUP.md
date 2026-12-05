@@ -229,7 +229,8 @@ npm run preview
 | `Origin ... is not allowed by CORS` in the console | the page is served from an origin missing from `CORS_ORIGINS` | add the exact origin (scheme + host + port), restart the API |
 | API says *Email delivery is not configured* | SMTP not set | expected in dev; mail is captured in memory when `MAIL_JSON_TRANSPORT=true` |
 | Trip Genie says *not configured* | no `GROQ_API_KEY` | expected; add the key to enable it |
-| `ALLOW_SIMULATED_PAYMENTS must not be enabled when NODE_ENV=production` | production guard | unset it and configure real Razorpay keys |
+| `Payments are not configured: set RAZORPAY_KEY_ID + RAZORPAY_KEY_SECRET, or set ALLOW_SIMULATED_PAYMENTS=true …` | production boot with neither real keys nor demo mode | set `ALLOW_SIMULATED_PAYMENTS=true` for a demo deployment, or configure both Razorpay keys |
+| `Set BOTH RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET, or leave both empty` | half-configured gateway | fill in the missing key or empty both |
 | Embedded MongoDB fails to start | leftover lock or antivirus | delete `backend\.embedded-db\`, retry; exclude the folder from real-time scanning |
 | `npm ci` fails after editing a lockfile | lockfile out of sync | `npm install` in that folder to regenerate, then commit the lockfile |
 

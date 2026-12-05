@@ -39,9 +39,10 @@ const Login = () => {
       return;
     }
     setSubmitting(true);
-    const result = await dispatch(getLogin({ email: email.trim(), password }));
+    await dispatch(getLogin({ email: email.trim(), password }));
     setSubmitting(false);
-    if (!result.ok) toast.error(result.message);
+    // Server errors surface through the `errors` effect above - a
+    // second toast of result.message showed the same error twice.
   };
 
   return (

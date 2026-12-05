@@ -14,6 +14,7 @@ import mongoose from "mongoose";
 import readline from "node:readline";
 import { User } from "../src/models/userModel.js";
 import logger from "../src/utils/logger.js";
+import { isMainModule } from "../src/utils/isMain.js";
 
 const parseArgs = () => {
   const args = process.argv.slice(2);
@@ -140,7 +141,8 @@ const run = async () => {
   logger.info("sign in with this email and password on the normal login page");
 };
 
-const isMain = process.argv[1] && import.meta.url === `file://${process.argv[1]}`;
+// pathToFileURL keeps this correct on Windows and on paths with spaces.
+const isMain = isMainModule(import.meta.url);
 
 if (isMain) {
   run()

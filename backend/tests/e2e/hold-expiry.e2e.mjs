@@ -2,14 +2,31 @@
 // a REAL MongoDB. Boots its own embedded instance on a private port so it
 // does not disturb a running dev server, drives the public API, and ages
 // the hold through the same connection the app uses.
+//
+// Hermetic by design: HOMELYHUB_ENV_FILE points at a file that does not
+// exist, so the developer's backend/.env (real Razorpay keys, SMTP
+// credentials, Atlas URI) is never loaded, and the shell cannot leak
+// provider keys in either. os.tmpdir() instead of "/tmp" so this runs
+// on Windows too.
 import { createServer } from "node:http";
+import os from "node:os";
+import path from "node:path";
 import mongoose from "mongoose";
 import { openEmbeddedMongo, closeEmbeddedMongo } from "../../tools/embedded-db.mjs";
 
-const engine = await openEmbeddedMongo("/tmp/qa-e2e-db2");
+process.env.HOMELYHUB_ENV_FILE = path.join(os.tmpdir(), "homelyhub-e2e-no-such-env-file");
+const engine = await openEmbeddedMongo(path.join(os.tmpdir(), "qa-e2e-db2"));
 process.env.MONGO_URI = engine.uri;
 process.env.NODE_ENV = "development";
 process.env.ALLOW_SIMULATED_PAYMENTS = "true";
+process.env.MAIL_JSON_TRANSPORT = "true";
+process.env.JWT_SECRET = process.env.JWT_SECRET || "e2e-only-secret-long-enough-for-tests";
+process.env.RATE_LIMIT_MAX = "100000";
+process.env.AUTH_RATE_LIMIT_MAX = "100000";
+// never call a real provider from this suite
+delete process.env.GROQ_API_KEY;
+delete process.env.RAZORPAY_KEY_ID;
+delete process.env.RAZORPAY_KEY_SECRET;
 
 const { default: buildApp } = await import("../../src/app.js");
 await mongoose.connect(engine.uri, { dbName: "qa_hold_e2e" });

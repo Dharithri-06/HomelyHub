@@ -9,12 +9,13 @@ test.describe("browse and open a stay", () => {
     const errors = watchForErrors(page);
     await page.goto("/");
 
-    await expect(page.getByRole("heading", { name: /stays available/i })).toBeVisible({
+    // The count line is a paragraph (.list-count), not a heading.
+    await expect(page.getByText(/stays available/i)).toBeVisible({
       timeout: 20_000,
     });
 
-    // Cards are real rows; at least one must be present.
-    const cards = page.locator(".card, article, [class*='listing']");
+    // Cards are real rows (figure.property); at least one must be present.
+    const cards = page.locator("figure.property, .card, article, [class*='listing']");
     expect(await cards.count()).toBeGreaterThan(0);
 
     expect(errors, `console errors: ${errors.join(" | ")}`).toEqual([]);
@@ -24,10 +25,15 @@ test.describe("browse and open a stay", () => {
     await page.goto("/");
     await expect(page.getByRole("search")).toBeVisible({ timeout: 20_000 });
 
+    // The demo data has exactly one stay in Goa (Sunny Cottage,
+    // Anjuna). The search runs through Redux, so the URL does not
+    // change - the filtered list itself is the observable result.
     await page.getByLabel(/search destinations/i).fill("goa");
     await page.getByRole("button", { name: /search stays/i }).click();
 
-    await expect(page).toHaveURL(/city|destination|search/i, { timeout: 15_000 });
+    await expect(page.getByText(/1 stay available/i)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/Sunny Cottage/i)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/3 stays available/i)).toHaveCount(0);
   });
 
   test("opening a stay shows its details and the booking form", async ({ page }) => {
@@ -72,10 +78,13 @@ test.describe("signup and session", () => {
     const account = await signupViaUI(page, { name: "Browser Guest" });
 
     // The session is real: the profile page greets the new user by name.
+    // (Target the greeting heading - a bare name regex would match the
+    // header chip and the full-name row too, tripping strict mode.)
     await page.goto("/profile");
-    await expect(page.getByText(new RegExp(account.name.split(" ")[0], "i"))).toBeVisible({
-      timeout: 20_000,
-    });
+    const firstName = account.name.split(" ")[0];
+    await expect(
+      page.getByRole("heading", { name: new RegExp(`welcome ${firstName}`, "i") }),
+    ).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText(/please log in/i)).toHaveCount(0);
 
     expect(errors, `console errors: ${errors.join(" | ")}`).toEqual([]);

@@ -26,8 +26,10 @@ HomelyHub/
 
 ## Quick start
 
-You need Node 20 or newer. A MongoDB server is optional for a first look —
-see [Running without MongoDB](#running-without-mongodb). On Windows see
+You need **Node 22 LTS** (`.nvmrc` pins it in both apps; newer majors
+work but are not what the lockfiles were verified against). A MongoDB
+server is optional for a first look — see
+[Running without MongoDB](#running-without-mongodb). On Windows see
 [docs/WINDOWS_SETUP.md](docs/WINDOWS_SETUP.md).
 
 **From the repository root, two commands:**
@@ -134,7 +136,8 @@ The values that matter:
 | `JWT_SECRET` | login | long random string; **the app refuses to start in production without it** |
 | `CORS_ORIGINS` | deployed frontend | comma separated list of allowed origins |
 | `GROQ_API_KEY` | Trip Genie + description writer | without it those two features answer `503` and say why |
-| `RAZORPAY_KEY_ID` / `_SECRET` | real payments | without them development uses a clearly-labelled simulated gateway |
+| `RAZORPAY_KEY_ID` / `_SECRET` | real payments (optional) | leave both empty to run in demo mode instead |
+| `ALLOW_SIMULATED_PAYMENTS` | demo payments | production: set `=true` to run without Razorpay (portfolio/demo deploys) |
 | `IMAGEKIT_*` | image hosting | without them uploads are written to `backend/uploads` (dev only) |
 | `SMTP_*` | password reset + booking mail | without them mail is logged, never sent |
 
@@ -144,17 +147,35 @@ Generate a secret with:
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
-### Payments: simulated vs real
+### Payments: demo mode vs real Razorpay
 
-Set **both** Razorpay keys and the API switches to the real gateway: it
-creates a real order, and on confirmation it verifies the HMAC signature
-with `RAZORPAY_KEY_SECRET` before a booking is ever marked paid. Without the
-keys, development uses a simulated gateway that:
+Razorpay is **optional** — HomelyHub is a portfolio/demo project and is
+meant to run without processing money.
 
-- labels every response `simulated: true` and the UI says so on screen,
+**Demo mode** (the default outside production; in production it must be
+enabled explicitly with `ALLOW_SIMULATED_PAYMENTS=true` and no Razorpay
+keys) confirms bookings through an internal gateway that:
+
+- labels every response `simulated: true` and shows a plain-language
+  **demo payment mode** banner in the UI — a demo booking is never
+  presented as a real financial transaction,
+- stores the booking with `payment.provider: "simulated"` and shows
+  "(demo — no money charged)" in *My bookings*,
 - never contacts Razorpay and never claims money moved,
-- **cannot be reached in production** — `assertConfig()` refuses to boot if
-  `NODE_ENV=production` and the keys are missing.
+- still runs the full booking pipeline: date availability, pricing from
+  the database, guest capacity, cancellation, and double-booking
+  prevention are identical in both modes.
+
+`assertConfig()` refuses to boot in production when there are **neither**
+Razorpay keys **nor** the explicit demo flag, so a live site can never
+silently drop checkout.
+
+**Real mode** — set **both** `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`
+and the API switches to the real gateway: it creates a real order, and on
+confirmation it verifies the HMAC signature with `RAZORPAY_KEY_SECRET`
+before a booking is ever marked paid. Keys always take precedence over
+demo mode. Set them only when you intentionally want real money; start
+with `rzp_test_*` keys.
 
 The client never sends a price. The amount always comes from the listing in
 the database, and the confirmation step re-checks the dates before marking
@@ -244,10 +265,10 @@ client — those go to the log instead.
   minutes**. Two people cannot pay for the same nights at the same time.
 - The price is `pricePerNight × nights`, read from the database. A price in
   the request body is ignored.
-- `verify-payment` confirms the signature (real gateway) or the simulated
-  order, re-checks the calendar, then marks the booking paid and re-syncs
-  the property calendar. Repeating the call returns the same booking rather
-  than charging twice.
+- `verify-payment` confirms the signature (real gateway) or the demo
+  order (demo mode), re-checks the calendar, then marks the booking
+  paid and re-syncs the property calendar. Repeating the call returns
+  the same booking rather than charging twice.
 - Cancelling, or a failed payment, releases the nights immediately.
 
 ### AI
@@ -278,6 +299,27 @@ has none, the map shows the city area and says so.
 
 ## Deployment
 
+The full beginner guide — **Vercel (frontend) + Render (API) + MongoDB
+Atlas (database), click by click** — is section 4 of
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). The shape of it:
+
+1. **Atlas**: create a free M0 cluster, a database user, network
+   access, and copy the `mongodb+srv://…` connection string.
+2. **Render**: new Web Service, Root Directory `backend`, build
+   `npm ci`, start `npm start`, `NODE_VERSION=22`, and the production
+   environment variables (`MONGO_URI`, `JWT_SECRET`, `TRUST_PROXY=2`,
+   `CORS_ORIGINS`, …). Health check `GET /api/health`.
+3. **Vercel**: import the repo with Root Directory `Frontend`; edit
+   `Frontend/vercel.json` first so the `/api` and `/uploads` rewrites
+   point at your Render URL. No `VITE_API_BASE_URL` needed — the
+   browser stays same-origin.
+4. Put the exact Vercel URL into `CORS_ORIGINS` / `ORIGIN_ACCESS_URL`
+   on Render, then run the deploy checklist (section 8). For a
+   portfolio demo, set `ALLOW_SIMULATED_PAYMENTS=true` and leave the
+   Razorpay keys empty — no money can move. If you ever want real
+   payments, use Razorpay **test** keys first, never live keys until
+   the checklist passes.
+
 ### Backend (Render / Railway / Fly / a VPS)
 
 1. Set the environment variables from `.env.example`. At minimum:
@@ -288,15 +330,18 @@ has none, the map shows the city area and says so.
 4. Health check: `GET /api/health`. It returns `200` with the AI and payment
    mode so you can see at a glance whether the keys took effect.
 
-Behind a proxy (Render, Railway, nginx) the app trusts one hop
-(`app.set("trust proxy", 1)`), so rate limiting and logs see the real client
-IP. If you are more than one proxy deep, change that setting in
-`src/app.js`.
+Behind a proxy the app trusts one hop by default
+(`TRUST_PROXY=1` → `app.set("trust proxy", …)`), so rate limiting and
+logs see the real client IP. When the request passes **two** proxies —
+Vercel rewrite → Render — set `TRUST_PROXY=2` on Render (details in
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
 
 ### Frontend (Vercel / Netlify / static hosting)
 
-1. `VITE_API_BASE_URL=https://your-api-host/api` — without it the bundle
-   calls `/api` on its own origin.
+1. Same-origin is the default: with `Frontend/vercel.json` rewriting
+   `/api` and `/uploads` to the API, leave `VITE_API_BASE_URL` unset.
+   For a static host without rewrites, set
+   `VITE_API_BASE_URL=https://your-api-host/api` instead.
 2. Build command `npm run build`, output directory `dist`.
 3. Add the site's origin to the backend's `CORS_ORIGINS`.
 
@@ -307,11 +352,15 @@ over HTTPS in production**, or the browser will drop the cookie.
 
 ### Before you take real money
 
+Skip this section entirely for a demo deployment running with
+`ALLOW_SIMULATED_PAYMENTS=true` — then no real money can be taken at all.
 Full checklist and per-service verification: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
 and [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md).
 
 - Rotate `JWT_SECRET` from the example value and never commit it.
-- Set both Razorpay keys; the simulated gateway is refused in production.
+- Decide the payment mode: either set both Razorpay keys, or set
+  `ALLOW_SIMULATED_PAYMENTS=true` (demo). Production refuses to boot
+  with neither.
 - Set `IMAGEKIT_*` so uploads survive a redeploy (the local disk does not).
 - Set the SMTP values, or password reset reports that mail is unavailable.
 - Run `npm run create-admin` once against the production database.

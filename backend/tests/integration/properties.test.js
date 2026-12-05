@@ -2,9 +2,12 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import path from "node:path";
 import { existsSync, readdirSync } from "node:fs";
 import request from "supertest";
-import { Property } from "../../src/models/propertyModel.js";
-import config from "../../src/config/env.js";
 import assert from "node:assert/strict";
+// helpers MUST be imported before any src/ module: it evaluates
+// tests/setup/env.js first, which pins NODE_ENV=test and the test
+// values that src/config/env.js caches at import time. (The npm
+// test scripts also preload the setup module, so the suite is
+// covered even if this order is ever changed.)
 import {
   app,
   bootDatabase,
@@ -15,6 +18,8 @@ import {
   shutdownDatabase,
   signupUser,
 } from "./helpers.js";
+import { Property } from "../../src/models/propertyModel.js";
+import config from "../../src/config/env.js";
 
 const db = await bootDatabase();
 const skip = db.available ? false : db.reason;

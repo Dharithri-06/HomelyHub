@@ -73,9 +73,10 @@ const Signup = () => {
       passwordConfirm,
       phoneNumber: phoneNumber.trim(),
     };
-    const result = await dispatch(getSignup(payload));
+    await dispatch(getSignup(payload));
     setSubmitting(false);
-    if (!result.ok) toast.error(result.message);
+    // Server errors surface through the `errors` effect above - a
+    // second toast of result.message showed the same error twice.
   };
 
   return (

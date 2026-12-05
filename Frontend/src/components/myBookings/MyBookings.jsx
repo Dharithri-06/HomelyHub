@@ -126,7 +126,9 @@ const MyBookings = () => {
                         </h5>
                         <span className={`badge badge-${paymentStatus}`}>
                           Payment: {paymentStatus}
-                          {booking.payment?.provider === "simulated" ? " (simulated)" : ""}
+                          {booking.payment?.provider === "simulated"
+                            ? " (demo — no money charged)"
+                            : ""}
                         </span>
                       </div>
                     </div>

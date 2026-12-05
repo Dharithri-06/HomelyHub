@@ -1,22 +1,33 @@
 // ------------------------------------------------------------
 //  Tests are run with `npm test`.
 //
-//  They use the REAL Express app and the REAL Mongoose models.
-//  A real MongoDB server is needed for the API tests unless the
-//  optional embedded engine can start:
+//  The npm scripts preload this module (--import ./tests/setup/env.js)
+//  so the test environment is pinned BEFORE any application module
+//  loads - in every test process, regardless of import order.
 //
-//    - if @0q/embedded-mongodb can start on this machine, it is
-//      used automatically and nothing else is required
-//    - otherwise point TEST_MONGO_URI at any MongoDB you can run
-//      (a local mongod, a Docker container, an Atlas test db).
-//      API tests are then executed against it and the database
-//      is dropped when the suite finishes.
-//    - with neither available those tests report themselves as
-//      skipped instead of pretending to pass.
+//  Isolation guarantees:
+//    - NODE_ENV=test makes src/config/env.js skip backend/.env
+//      entirely, so local SMTP keys, rate limits or a production
+//      MONGO_URI can never leak into a test run
+//    - MAIL_JSON_TRANSPORT is forced on: mail is captured in memory,
+//      no test ever talks to a real SMTP server
+//    - GROQ / Razorpay keys are removed: no test can call a real AI
+//      or payment provider
+//    - UPLOADS_DIR is derived with fileURLToPath (not url.pathname),
+//      which is the only conversion that is correct on Windows and
+//      on paths containing spaces
+//
+//  Database access (see setup/db.js): an embedded MongoDB when this
+//  machine can start one, otherwise TEST_MONGO_URI. Integration
+//  tests that cannot get a database report themselves as SKIPPED -
+//  they never pretend to pass, and they never touch a development
+//  or production database.
 //
 //  Unit tests (pure functions, AI parsing, signature checking)
 //  never need a database and always run.
 // ------------------------------------------------------------
+
+import { fileURLToPath } from "node:url";
 
 process.env.NODE_ENV = "test";
 process.env.JWT_SECRET = process.env.JWT_SECRET || "test-secret-value-that-is-long-enough";
@@ -33,12 +44,17 @@ process.env.AUTH_RATE_LIMIT_MAX = "100000";
 delete process.env.GROQ_API_KEY;
 delete process.env.RAZORPAY_KEY_ID;
 delete process.env.RAZORPAY_KEY_SECRET;
-process.env.UPLOADS_DIR = new URL("./tmp-uploads", import.meta.url).pathname;
+// fileURLToPath decodes %20 and produces a real filesystem path on
+// every platform. `new URL(...).pathname` does NOT: on Windows it
+// yields "/E:/Placement%20Section/...", which path.resolve turns
+// into "E:\E:\Placement%20Section\..." - the ENOENT that broke the
+// integration suite on Windows.
+process.env.UPLOADS_DIR = fileURLToPath(new URL("./tmp-uploads", import.meta.url));
 
-// Values the suite depends on. src/config/env.js loads backend/.env
-// with dotenv, so the developer's local rate limits (or keys) would
-// otherwise leak into a test run. setup/db.js re-pins these after it
-// has imported the config module, which is cached from then on.
+// Values the suite depends on. Even with backend/.env skipped in
+// test mode, pin these so a stray shell export cannot change suite
+// behaviour. setup/db.js re-pins after the config module has been
+// imported, which is cached from then on.
 export const TEST_ENV = {
   NODE_ENV: "test",
   RATE_LIMIT_MAX: "100000",
@@ -62,4 +78,3 @@ export const pinTestEnv = () => {
 };
 
 pinTestEnv();
-
