@@ -14,9 +14,12 @@ import { ErrorState } from "../common/States";
 // Two honest modes:
 //   razorpay  - launches the real Razorpay checkout and verifies
 //               the signature on the server
-//   simulated - the server has no gateway keys (development). The
-//               screen says so in plain words and the booking is
-//               stored with provider "simulated".
+//   simulated - demo mode (the default outside production; an
+//               explicit ALLOW_SIMULATED_PAYMENTS=true on a
+//               production demo deployment). The screen says so in
+//               plain words, the booking is stored with provider
+//               "simulated", and it is never presented as a real
+//               financial transaction.
 //
 // The amount shown always comes from the server order, never from
 // anything the browser calculated.
@@ -163,11 +166,13 @@ const Payment = () => {
           <div className="simulated-banner" role="alert">
             <span className="material-symbols-outlined">science</span>
             <div>
-              <strong>Test payment mode</strong>
+              <strong>Demo payment mode</strong>
               <p>
-                This deployment has no Razorpay keys, so no real money can be charged.
-                Use the buttons below to simulate a successful or failed payment.
-                Confirmed test bookings are marked as simulated.
+                This deployment runs in demo mode, so no real money can be charged.
+                Confirming below completes a <strong>demo transaction</strong> — it is
+                marked as a demo booking everywhere and is never a real financial
+                transaction. Use the buttons to simulate a successful or failed
+                payment.
               </p>
             </div>
           </div>
@@ -214,11 +219,19 @@ const Payment = () => {
           </Link>
         </div>
 
-        <p className="security-info">
-          <span className="material-symbols-outlined">lock</span>
-          Card details are handled by the payment provider. HomelyHub never sees or
-          stores them.
-        </p>
+        {paymentMode === "razorpay" ? (
+          <p className="security-info">
+            <span className="material-symbols-outlined">lock</span>
+            Card details are handled by the payment provider. HomelyHub never sees or
+            stores them.
+          </p>
+        ) : (
+          <p className="security-info">
+            <span className="material-symbols-outlined">science</span>
+            Demo mode: no card details are collected and no money moves. This
+            booking is a demo record, not a payment.
+          </p>
+        )}
       </div>
     </div>
   );

@@ -121,7 +121,9 @@ const BookingDetails = () => {
                 <strong>Payment</strong>
                 <span>
                   {paymentStatus}
-                  {bookingDetails.payment?.provider === "simulated" ? " (simulated test payment)" : ""}
+                  {bookingDetails.payment?.provider === "simulated"
+                    ? " (demo transaction — no real money charged)"
+                    : ""}
                 </span>
               </p>
               {bookingDetails.payment?.paymentId && (

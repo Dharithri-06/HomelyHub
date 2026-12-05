@@ -20,7 +20,8 @@
 //   2. verify-payment
 //      - exact amount + order id checked against the booking
 //      - razorpay: HMAC signature verified
-//      - simulated: internal dev-only confirmation
+//      - simulated: internal DEMO confirmation (no money moves;
+//        only reachable when demo mode is on - see config/env.js)
 //      - status -> confirmed, property calendar re-synced
 //      - idempotent: repeating the same call returns the same
 //        booking instead of charging/booking twice
@@ -126,8 +127,10 @@ export const createOrder = asyncHandler(async (req, res) => {
   };
 
   if (mode === "simulated") {
-    // Development only. The API says so explicitly so the UI can
-    // label the screen as a simulated payment.
+    // Demo mode (the default outside production; explicit
+    // ALLOW_SIMULATED_PAYMENTS=true in production). The API says
+    // so explicitly so the UI can label the screen as a demo
+    // payment that never charges real money.
     const orderId = `order_sim_${crypto.randomBytes(8).toString("hex")}`;
     booking.payment.orderId = orderId;
     await booking.save();
@@ -135,7 +138,7 @@ export const createOrder = asyncHandler(async (req, res) => {
     return res.status(201).json({
       status: "success",
       message:
-        "Test order created. No real money will be charged - this server has no payment gateway keys configured.",
+        "Demo order created. No real money will be charged - this is a demo booking, not a financial transaction.",
       data: {
         ...summary,
         orderId,
@@ -258,11 +261,12 @@ export const verifyPayment = asyncHandler(async (req, res) => {
     }
     paymentId = req.body.razorpayPaymentId || req.body.paymentId;
   } else if (mode === "simulated") {
-    // Development/test only - never reachable in production because
-    // assertConfig refuses to boot with simulated payments enabled.
+    // Demo mode - never a real charge. In production this branch
+    // is only reachable when ALLOW_SIMULATED_PAYMENTS=true was
+    // explicitly set (assertConfig enforces that at boot).
     if (req.body.simulateFailure === true) {
       booking.payment.status = "failed";
-      booking.payment.failureReason = "Payment was declined (simulated)";
+      booking.payment.failureReason = "Payment was declined (demo simulation)";
       booking.status = "expired";
       await booking.save();
       await syncPropertyAvailability(booking.property);
@@ -315,7 +319,7 @@ export const verifyPayment = asyncHandler(async (req, res) => {
     status: "success",
     message:
       provider === "simulated"
-        ? "Test payment accepted and booking confirmed (simulated payment mode)"
+        ? "Demo payment accepted and booking confirmed - no real money was charged (demo mode)"
         : "Payment verified and booking confirmed",
     data: {
       booking,

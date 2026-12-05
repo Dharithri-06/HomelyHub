@@ -73,6 +73,10 @@ const bookingSchema = new mongoose.Schema(
         default: "pending",
       },
       provider: {
+        // "simulated" = DEMO transaction: confirmed without any
+        // real charge and labelled as such in the UI. Only used
+        // when demo mode is on; real payments are "razorpay" and
+        // always pass server-side signature verification.
         type: String,
         enum: ["razorpay", "simulated"],
         default: "simulated",

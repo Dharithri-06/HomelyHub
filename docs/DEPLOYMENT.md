@@ -68,18 +68,34 @@ CORS_ORIGINS=https://your-frontend-domain
 ORIGIN_ACCESS_URL=https://your-frontend-domain
 TRUST_PROXY=1            # 2 when the browser reaches the API through two
                          # proxies, e.g. Vercel rewrite -> Render
-GROQ_API_KEY=gsk_...
+GROQ_API_KEY=gsk_...              # required in production (free key)
 IMAGEKIT_PUBLICKEY=... / IMAGEKIT_PRIVATEKEY=... / IMAGEKIT_URLENDPOINT=...
 SMTP_HOST=... / SMTP_PORT=587 / SMTP_USER=... / SMTP_PASS=... / MAIL_FROM=...
-RAZORPAY_KEY_ID=rzp_live_... / RAZORPAY_KEY_SECRET=...
+
+# Payments - choose ONE of the following two:
+#   demo mode (portfolio / no real money):
+ALLOW_SIMULATED_PAYMENTS=true
+#   real gateway (start with test keys, go live only at the end of
+#   the checklist in section 8):
+# RAZORPAY_KEY_ID=rzp_test_... / RAZORPAY_KEY_SECRET=...
 ```
 
-Start with Razorpay **test** keys (`rzp_test_...`) — they work with the
-full verification path and never move real money. Swap to `rzp_live_*`
-only at the end of the deploy checklist (section 8).
+**Razorpay is optional.** HomelyHub is a portfolio/demo project, so the
+default production payment setup is demo mode: `ALLOW_SIMULATED_PAYMENTS=true`
+with the Razorpay keys left empty. Bookings are then confirmed by the
+internal gateway and labelled as **demo transactions** in the API
+(`simulated: true`, `provider: "simulated"`) and in the UI — they are
+never presented as real financial transactions. Booking validation,
+availability, pricing, cancellation and double-booking prevention run
+exactly the same in both modes.
 
-Never set `ALLOW_SIMULATED_PAYMENTS` or `MAIL_JSON_TRANSPORT` in production. The
-API refuses to boot with simulated payments when `NODE_ENV=production`.
+`assertConfig()` refuses to boot in production when there are **neither**
+Razorpay keys **nor** the explicit demo flag, so checkout can never be
+silently missing. When both Razorpay keys are present they always take
+precedence and every payment signature is verified server-side with a
+timing-safe HMAC check.
+
+Never set `MAIL_JSON_TRANSPORT` in production — mail must really be sent.
 
 ### CORS is exact-match
 
@@ -160,12 +176,19 @@ stays first-party. The rewrite also means you do **not** set
    CORS_ORIGINS=https://PLACEHOLDER-VERCEL-URL
    ORIGIN_ACCESS_URL=https://PLACEHOLDER-VERCEL-URL
    TRUST_PROXY=2
-   RAZORPAY_KEY_ID=rzp_test_…
-   RAZORPAY_KEY_SECRET=…
-   GROQ_API_KEY=…            (optional; Trip Genie answers 503 without it)
+   ALLOW_SIMULATED_PAYMENTS=true   # demo payments, no Razorpay needed
+   GROQ_API_KEY=…            (required in production - free key from
+                              console.groq.com; Trip Genie needs it)
    IMAGEKIT_PUBLICKEY=… / IMAGEKIT_PRIVATEKEY=… / IMAGEKIT_URLENDPOINT=…
    SMTP_HOST=… / SMTP_PORT=587 / SMTP_USER=… / SMTP_PASS=… / MAIL_FROM=…
    ```
+
+   Payments in this guide are **demo mode** (`ALLOW_SIMULATED_PAYMENTS=true`,
+   Razorpay keys empty): the site boots and books without processing any
+   money, and every such booking is labelled a demo transaction. To offer
+   real Razorpay later, replace the demo line with both
+   `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` — keys always take
+   precedence over demo mode.
 
    Generate `JWT_SECRET` locally:
 
@@ -176,9 +199,10 @@ stays first-party. The rewrite also means you do **not** set
    Replace `PLACEHOLDER-VERCEL-URL` in **Step 4** once you know the
    Vercel URL — Render env changes just trigger a redeploy.
 
-   Never set `ALLOW_SIMULATED_PAYMENTS` or `MAIL_JSON_TRANSPORT` in
-   production: the API refuses to boot with simulated payments when
-   `NODE_ENV=production`, and mail must really be sent.
+   Never set `MAIL_JSON_TRANSPORT` in production — mail must really be
+   sent. `ALLOW_SIMULATED_PAYMENTS=true` **is** the supported way to run
+   production without Razorpay (see the payments note above); the API
+   only refuses to boot when there are neither keys nor that flag.
 
 4. **Create Web Service**. Wait for the banner to say **Live**.
 5. Open `https://homelyhub-api.onrender.com/api/health`. You want
@@ -218,21 +242,25 @@ stays first-party. The rewrite also means you do **not** set
    page. It must show the app, not a 404 — that is the SPA fallback in
    `vercel.json` doing its job.
 
-### Step 5 — verify before real money
+### Step 5 — verify before going live
 
 Run the checklist in section 8 in order. The short version for this
 pairing:
 
-1. `GET /api/health` on Render → `200`.
+1. `GET /api/health` on Render → `200` (its `payments` field says
+   `simulated` in demo mode or `razorpay` with keys).
 2. Sign up, log out, log in on Vercel.
-3. Book a stay with the **Razorpay test keys** end to end — the UI
-   must show the test-mode banner, and the booking must appear under
-   *My bookings* after a refresh.
+3. Book a stay end to end — in **demo mode** the UI shows the
+   *Demo payment mode* banner, the confirmation says no real money was
+   charged, and the booking appears under *My bookings* labelled
+   "(demo — no money charged)". With Razorpay configured instead, use
+   the **test keys** and the test-mode banner.
 4. Password-reset email actually arrives (needs the SMTP variables).
 5. Publish a listing with a photo and confirm the image URL is on
    ImageKit — Render's disk is wiped on every redeploy.
 6. `npm run check:integrations` on the host passes for every service
-   you configured.
+   you configured (Razorpay reports `SKIPPED` in demo mode — that is
+   expected and honest).
 
 ### Why these specific settings exist
 
@@ -251,6 +279,11 @@ pairing:
   SPF/DKIM set, or mail lands in spam. Without SMTP the API still
   boots; password reset then reports that mail is unavailable instead
   of failing silently.
+- **Demo mode vs Razorpay** — `ALLOW_SIMULATED_PAYMENTS=true` with no
+  keys is the intended portfolio setup: bookings confirm without any
+  charge and are labelled demo transactions everywhere. Adding both
+  Razorpay keys later switches to the real gateway with full
+  server-side signature verification; no code change is needed.
 - **No payment webhook** — confirmation comes back through the
   browser; a dropped checkout simply expires its 15-minute hold. See
   section 10 before taking live money.
@@ -354,13 +387,16 @@ Do these in order. Do not skip 5–7.
 2. `npm run check:secrets` reports no credentials in tracked files.
 3. Environment variables set on the host, `.env` **not** committed.
 4. `MONGO_URI` reachable from the host (Network Access updated).
-5. `npm run check:integrations` on the host: every configured service `PASS`.
-6. One real booking end to end with **Razorpay test keys**.
+5. `npm run check:integrations` on the host: every configured service `PASS`
+   (Razorpay `SKIPPED` is expected in demo mode).
+6. One booking end to end: in demo mode confirm it and check the booking is
+   labelled a demo transaction; with Razorpay configured use **test keys**.
 7. One password-reset email actually arrives.
 8. Publish a listing with a photo and confirm the image URL is on ImageKit.
 9. Deep-link refresh works (`/user/mybookings` reloads without 404).
-10. Then, and only then, switch to `rzp_live_*` keys and place one small real
-    charge to confirm the live path, refund it, and check the dashboard.
+10. Demo deployments stop here — no real money can ever be taken. Only if
+    you intentionally want real payments: switch to `rzp_live_*` keys,
+    place one small real charge, refund it, and check the dashboard.
 
 ---
 

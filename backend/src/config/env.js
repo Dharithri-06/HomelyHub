@@ -132,9 +132,15 @@ const config = {
     currency: read("RAZORPAY_CURRENCY", "INR"),
   },
 
-  // When true, bookings can be confirmed with the internal
-  // payment simulator. It is REFUSED in production (see below)
-  // and the API labels every such payment `mode: "simulated"`.
+  // Demo payment mode: bookings are confirmed by the internal
+  // payment simulator and labelled as demo transactions everywhere
+  // (provider "simulated", `simulated: true` in the API, explicit
+  // wording in the UI). Default: on outside production, off in
+  // production. In production this is the EXPLICIT opt-in for
+  // portfolio/demo deployments (e.g. Render) that must not process
+  // real money: set ALLOW_SIMULATED_PAYMENTS=true and omit the
+  // Razorpay keys. When both Razorpay keys exist they always take
+  // precedence and every payment signature is verified for real.
   allowSimulatedPayments: readBool("ALLOW_SIMULATED_PAYMENTS", !isProduction),
 
   rateLimit: {
@@ -167,15 +173,25 @@ export const assertConfig = () => {
   if (config.jwtSecret && config.jwtSecret.length < 24) {
     problems.push("JWT_SECRET should be at least 24 characters long");
   }
+  // A half-configured gateway would silently fall back to demo mode,
+  // which is confusing: demand both keys or neither, in every env.
+  const hasKeyId = Boolean(config.razorpay.keyId);
+  const hasKeySecret = Boolean(config.razorpay.keySecret);
+  if (hasKeyId !== hasKeySecret) {
+    problems.push(
+      "Set BOTH RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET, or leave both empty",
+    );
+  }
   if (config.isProduction) {
-    if (config.allowSimulatedPayments) {
+    // Production must be able to take payments one way or the other:
+    // the real Razorpay gateway, or the explicitly-enabled demo mode
+    // (portfolio/demo deployments such as Render with no payment
+    // provider). Booting with neither is refused so a live site can
+    // never silently drop checkout.
+    if (!config.paymentsEnabled && !config.allowSimulatedPayments) {
       problems.push(
-        "ALLOW_SIMULATED_PAYMENTS must not be enabled when NODE_ENV=production",
-      );
-    }
-    if (!config.paymentsEnabled) {
-      problems.push(
-        "RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET are required in production",
+        "Payments are not configured: set RAZORPAY_KEY_ID + RAZORPAY_KEY_SECRET, " +
+          "or set ALLOW_SIMULATED_PAYMENTS=true for explicit demo mode (no real money)",
       );
     }
     if (!config.groq.apiKey) problems.push("GROQ_API_KEY is required in production");
@@ -194,7 +210,9 @@ export const describeConfig = () => ({
   payments: config.paymentsEnabled
     ? "razorpay"
     : config.allowSimulatedPayments
-      ? "simulated (development only)"
+      ? config.isProduction
+        ? "demo (explicitly enabled)"
+        : "simulated (development only)"
       : "disabled",
   ai: config.aiEnabled ? `groq (${config.groq.model})` : "disabled",
   imageStorage: config.imageKitEnabled ? "imagekit" : "local disk (development)",
